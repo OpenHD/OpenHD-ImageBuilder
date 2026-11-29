@@ -96,11 +96,11 @@ for index in "${!boards[@]}"; do
     fdtput -t s "$overlay" "$sensor" rockchip,camera-module-lens-name default
     fdtput -t x "$overlay" "$sensor/port/endpoint" link-frequencies 0 1ad27480
     validated=false
-    for dtb in /usr/lib/linux-image-5.10.*/rockchip/${dtb_patterns[index]}; do
+    for dtb in /usr/lib/linux-image-{5.10,6.1}.*/rockchip/${dtb_patterns[index]}; do
         fdtoverlay -i "$dtb" -o merged.dtb "$overlay"
         validated=true
     done
-    [[ $validated == true ]] || { echo "No matching RK356x 5.10 device tree for $board" >&2; exit 1; }
+    [[ $validated == true ]] || { echo "No matching RK356x device tree for $board" >&2; exit 1; }
     install -m 0644 "$overlay" "/boot/dtbo/$overlay.disabled"
 done
 
@@ -116,13 +116,18 @@ EOF
 chmod 0755 /etc/initramfs-tools/hooks/openhd-rk356x-imx477
 
 built=false
-for tree in /usr/lib/linux-image-5.10.*/rockchip; do
+cp openhd_imx477.c openhd_imx477.base
+for tree in /usr/lib/linux-image-{5.10,6.1}.*/rockchip; do
     kernel=${tree%/rockchip}
     kernel=${kernel##*/linux-image-}
     [[ -f /boot/config-$kernel && -d /lib/modules/$kernel ]] || continue
     headers="/usr/src/linux-headers-$kernel"
     if [[ ! -f "$headers/Module.symvers" ]]; then
         apt-get -y --no-install-recommends install "linux-headers-$kernel"
+    fi
+    cp openhd_imx477.base openhd_imx477.c
+    if [[ $kernel == 6.1.* ]]; then
+        patch -p0 < "$assets/rk356x-imx477-6.1.patch"
     fi
     make -C "$headers" ARCH=arm64 CROSS_COMPILE= M="$work" clean
     make -C "$headers" ARCH=arm64 CROSS_COMPILE= M="$work" modules
@@ -131,7 +136,7 @@ for tree in /usr/lib/linux-image-5.10.*/rockchip; do
     update-initramfs -u -k "$kernel"
     built=true
 done
-[[ $built == true ]] || { echo 'No installed RK356x 5.10 kernel to package for IMX477' >&2; exit 1; }
+[[ $built == true ]] || { echo 'No installed RK356x kernel to package for IMX477' >&2; exit 1; }
 
 install -D -m 0755 "$assets/rk356x-imx477-media.sh" /usr/local/libexec/openhd-rk356x-imx477-media
 install -d /etc/systemd/system/{rkaiq_3A.service.d,openhd.service.d}

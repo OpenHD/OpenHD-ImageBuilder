@@ -1,0 +1,58 @@
+--- openhd_imx477.c
++++ openhd_imx477.c
+@@ -1329 +1329 @@
+-		v4l2_subdev_get_try_format(sd, fh->pad, IMAGE_PAD);
++		v4l2_subdev_get_try_format(sd, fh->state, IMAGE_PAD);
+@@ -1331 +1331 @@
+-	//	v4l2_subdev_get_try_format(sd, fh->pad, METADATA_PAD);
++	//	v4l2_subdev_get_try_format(sd, fh->state, METADATA_PAD);
+@@ -1350 +1350 @@
+-	try_crop = v4l2_subdev_get_try_crop(sd, fh->pad, IMAGE_PAD);
++	try_crop = v4l2_subdev_get_try_crop(sd, fh->state, IMAGE_PAD);
+@@ -1505 +1505 @@
+-				 struct v4l2_subdev_pad_config *cfg,
++				 struct v4l2_subdev_state *cfg,
+@@ -1531 +1531 @@
+-				  struct v4l2_subdev_pad_config *cfg,
++				  struct v4l2_subdev_state *cfg,
+@@ -1569 +1569 @@
+-				  struct v4l2_subdev_pad_config *cfg,
++				  struct v4l2_subdev_state *cfg,
+@@ -1632 +1632 @@
+-				 struct v4l2_subdev_pad_config *cfg,
++				 struct v4l2_subdev_state *cfg,
+@@ -1747 +1747 @@
+-				 struct v4l2_subdev_pad_config *cfg,
++				 struct v4l2_subdev_state *cfg,
+@@ -1808 +1808 @@
+-				struct v4l2_subdev_pad_config *cfg,
++				struct v4l2_subdev_state *cfg,
+@@ -1846 +1846 @@
+-__imx477_get_pad_crop(struct imx477 *imx477, struct v4l2_subdev_pad_config *cfg,
++__imx477_get_pad_crop(struct imx477 *imx477, struct v4l2_subdev_state *cfg,
+@@ -1860 +1860 @@
+-				struct v4l2_subdev_pad_config *cfg,
++				struct v4l2_subdev_state *cfg,
+@@ -2588 +2588 @@
+-				       struct v4l2_subdev_pad_config *cfg,
++				       struct v4l2_subdev_state *cfg,
+@@ -2610,4 +2609,0 @@
+-	u32 val = 0;
+-
+-	val = V4L2_MBUS_CSI2_2_LANE | V4L2_MBUS_CSI2_CHANNEL_0 |
+-	      V4L2_MBUS_CSI2_CONTINUOUS_CLOCK;
+@@ -2616 +2612,4 @@
+-	config->flags = val;
++	config->bus.mipi_csi2.clock_lane = 0;
++	config->bus.mipi_csi2.num_data_lanes = 2;
++	config->bus.mipi_csi2.data_lanes[0] = 1;
++	config->bus.mipi_csi2.data_lanes[1] = 2;
+@@ -3004 +3003 @@
+-	ret = v4l2_async_register_subdev_sensor_common(&imx477->sd);
++	ret = v4l2_async_register_subdev_sensor(&imx477->sd);
+@@ -3026 +3025 @@
+-static int imx477_remove(struct i2c_client *client)
++static void imx477_remove(struct i2c_client *client)
+@@ -3039,2 +3037,0 @@
+-
+-	return 0;

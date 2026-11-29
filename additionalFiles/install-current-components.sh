@@ -13,13 +13,31 @@ if [[ "${OPENHD_LITE_IMAGE:-false}" != true && "${RPI5:-false}" != true && "${OS
   packages+=("$qopenhd_package")
 fi
 specs=()
+rk356x_camera_image=false
+case "${OS:-}" in
+  radxa-debian-rock3a|radxa-debian-rock3b|radxa-debian-rock-cm3)
+    [[ -n ${OPENHD_OCHIN_CARRIER:-} ]] || rk356x_camera_image=true
+    ;;
+esac
 for package in "${packages[@]}"; do
   newest=""
+  current_generation=""
   while read -r version; do
     if [[ -z "$newest" ]] || dpkg --compare-versions "$version" gt "$newest"; then
       newest="$version"
     fi
+    # The old epoch-1 packages sort above the current dated CI packages.
+    if [[ $rk356x_camera_image == true && $channel == dev-release ]]; then
+      case "$package:${version#*:}" in
+        openhd:3.0-beta*|qopenhd-native-rk3566:3.0-alpha*)
+          if [[ -z $current_generation ]] || dpkg --compare-versions "$version" gt "$current_generation"; then
+            current_generation=$version
+          fi
+          ;;
+      esac
+    fi
   done < <(apt-cache madison "$package" | awk -F '|' -v feed="/openhd/$channel/" 'index($3, feed) {gsub(/^[ \t]+|[ \t]+$/, "", $2); print $2}')
+  newest=${current_generation:-$newest}
   if [[ -z "$newest" ]]; then
     echo "No $channel package indexed for $package on $(dpkg --print-architecture)" >&2
     exit 1
