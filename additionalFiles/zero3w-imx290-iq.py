@@ -23,9 +23,16 @@ sensor["CISGainSet"]["CISDgainRange"]["Max"] = 1
 for scene in profile["main_scene"]:
     for sub_scene in scene["sub_scene"]:
         isp = sub_scene["scene_isp21"]
-        for key in ("ae_calib", "ablc_calib", "ccm_calib"):
+        for key in ("ae_calib", "ablc_calib", "ccm_calib", "wb_v21"):
             if key in imx290:
                 isp[key] = imx290[key]
+        # Correct the red cast of the donor IMX290 module's AWB calibration
+        # for this direct sensor profile. Offsets are in R, Gr, Gb, B order.
+        isp["wb_v21"]["autoExtPara"]["wbGainOffset"].update(
+            enable=1, offset=[-0.58, 0.07, 0.07, -0.06]
+        )
+        # Add chroma and a small contrast lift while keeping brightness neutral.
+        isp["cproc"]["param"].update(saturation=156, contrast=134)
         isp["lsc_v2"]["common"]["enable"] = 0
         gamma = isp["agamma_calib_v10"]["GammaTuningPara"]
         gamma["Gamma_curve"] = [
