@@ -13,9 +13,12 @@
 +	/* Keep the selected sensor rate while RKAIQ adjusts exposure and gain. */
 +	__v4l2_ctrl_modify_range(imx477->vblank, frm_length_default - mode->height,
 +				 frm_length_default - mode->height,
-@@ -2904 +2902 @@
+@@ -2403,0 +2402,2 @@
++		/* The 10-bit mode overrides common registers, including RAW depth. */
++		imx477->common_regs_written = false;
+@@ -2904 +2904 @@
 -	{ .compatible = "sony,imx477", .data = &imx477_compatible },
 +	{ .compatible = "openhd,rk356x-imx477", .data = &imx477_compatible },
-@@ -3054 +3052 @@
+@@ -3054 +3054 @@
 -		.name = "imx477",
 +		.name = "openhd-imx477",

@@ -33,26 +33,26 @@
 @@ -1860 +1860 @@
 -				struct v4l2_subdev_pad_config *cfg,
 +				struct v4l2_subdev_state *cfg,
-@@ -2588 +2588 @@
+@@ -2590 +2590 @@
 -				       struct v4l2_subdev_pad_config *cfg,
 +				       struct v4l2_subdev_state *cfg,
-@@ -2610,4 +2609,0 @@
+@@ -2612,4 +2611,0 @@
 -	u32 val = 0;
 -
 -	val = V4L2_MBUS_CSI2_2_LANE | V4L2_MBUS_CSI2_CHANNEL_0 |
 -	      V4L2_MBUS_CSI2_CONTINUOUS_CLOCK;
-@@ -2616 +2612,4 @@
+@@ -2618 +2614,4 @@
 -	config->flags = val;
 +	config->bus.mipi_csi2.clock_lane = 0;
 +	config->bus.mipi_csi2.num_data_lanes = 2;
 +	config->bus.mipi_csi2.data_lanes[0] = 1;
 +	config->bus.mipi_csi2.data_lanes[1] = 2;
-@@ -3004 +3003 @@
+@@ -3006 +3005 @@
 -	ret = v4l2_async_register_subdev_sensor_common(&imx477->sd);
 +	ret = v4l2_async_register_subdev_sensor(&imx477->sd);
-@@ -3026 +3025 @@
+@@ -3028 +3027 @@
 -static int imx477_remove(struct i2c_client *client)
 +static void imx477_remove(struct i2c_client *client)
-@@ -3039,2 +3037,0 @@
+@@ -3041,2 +3039,0 @@
 -
 -	return 0;
