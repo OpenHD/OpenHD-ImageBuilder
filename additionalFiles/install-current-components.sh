@@ -63,4 +63,5 @@ if [[ "${OPENHD_ZERO3W_IMX708:-false}" == true ]]; then
   bash "$(dirname "$0")/configure-zero3w-imx708.sh"
   bash "$(dirname "$0")/configure-zero3w-uart.sh"
 fi
+bash "$(dirname "$0")/install-rk356x-imx477.sh" --require-camera-profile
 bash "$(dirname "$0")/configure-rockchip-native.sh"

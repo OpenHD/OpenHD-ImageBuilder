@@ -1,0 +1,21 @@
+--- openhd_imx477.c
++++ openhd_imx477.c
+@@ -1685 +1685 @@
+-	unsigned int frm_length_min, frm_length_default, hblank;
++	unsigned int frm_length_default, hblank;
+@@ -1689 +1688,0 @@
+-	frm_length_min = imx477_get_frame_length(mode, &mode->timeperframe_min);
+@@ -1696,4 +1695,3 @@
+-	/* Update limits and set FPS to default */
+-	__v4l2_ctrl_modify_range(imx477->vblank, frm_length_min - mode->height,
+-				 ((1 << IMX477_LONG_EXP_SHIFT_MAX) *
+-					IMX477_FRAME_LENGTH_MAX) - mode->height,
++	/* Keep the selected sensor rate while RKAIQ adjusts exposure and gain. */
++	__v4l2_ctrl_modify_range(imx477->vblank, frm_length_default - mode->height,
++				 frm_length_default - mode->height,
+@@ -2904 +2902 @@
+-	{ .compatible = "sony,imx477", .data = &imx477_compatible },
++	{ .compatible = "openhd,rk356x-imx477", .data = &imx477_compatible },
+@@ -3054 +3052 @@
+-		.name = "imx477",
++		.name = "openhd-imx477",

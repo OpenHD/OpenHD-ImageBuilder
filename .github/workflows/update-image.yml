@@ -15,6 +15,8 @@ on:
           - openhd-hardware
           - full
           - radxa-zero3w
+          - radxa-rock3a
+          - radxa-cm3
           - ochin-v1
           - ochin-v2
           - experimental
@@ -451,12 +453,12 @@ jobs:
   # =========================================================================
   full-images:
     name: full-${{ matrix.target }}
-    if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'full' || inputs.target == 'radxa-zero3w' || inputs.target == 'ochin-v1' || inputs.target == 'ochin-v2'
+    if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'full' || inputs.target == 'radxa-zero3w' || inputs.target == 'radxa-rock3a' || inputs.target == 'radxa-cm3' || inputs.target == 'ochin-v1' || inputs.target == 'ochin-v2'
     runs-on: ubuntu-22.04
     strategy:
       fail-fast: false
       matrix:
-        target: ${{ fromJSON((inputs.target == 'radxa-zero3w' || inputs.target == 'ochin-v1' || inputs.target == 'ochin-v2') && format('["{0}"]', inputs.target) || '["rock5a","rock5b","radxa-zero3w","radxa-rock3a"]') }}
+        target: ${{ fromJSON((inputs.target == 'radxa-zero3w' || inputs.target == 'radxa-rock3a' || inputs.target == 'radxa-cm3' || inputs.target == 'ochin-v1' || inputs.target == 'ochin-v2') && format('["{0}"]', inputs.target) || '["rock5a","rock5b","radxa-zero3w","radxa-rock3a","radxa-cm3"]') }}
     steps:
       - uses: actions/checkout@v7
       - name: Prepare development image

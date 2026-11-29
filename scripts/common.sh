@@ -171,6 +171,8 @@ on_chroot() {
         "${MNT_DIR}/opt/additionalFiles/install-current-components.sh"
     install -m 0644 "${BASE_DIR}/additionalFiles/"{install-rock3-hdmi-csi.sh,rock3-tc358743.dts,rock3-rk628.dts} \
         "${MNT_DIR}/opt/additionalFiles/"
+    install -m 0644 "${BASE_DIR}/additionalFiles/"{install-rk356x-imx477.sh,rk356x-imx477-media.sh,rk356x-imx477-5.10.patch,zero3w-fixed-fps-iq.py} \
+        "${MNT_DIR}/opt/additionalFiles/"
     install -m 0644 "${BASE_DIR}/additionalFiles/"{install-ochin-cameras.sh,ochin-camera.dts,ochin-camera-media.sh} \
         "${MNT_DIR}/opt/additionalFiles/"
     install -m 0644 "${BASE_DIR}/additionalFiles/"{configure-rockchip-native.sh,rockchip-mali-runtime.py,rockchip-silent-boot.py} \

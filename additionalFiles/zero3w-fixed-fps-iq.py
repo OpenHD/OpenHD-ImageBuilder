@@ -8,9 +8,15 @@ parser.add_argument("source", type=Path)
 parser.add_argument("destination", type=Path)
 parser.add_argument("fps", type=int)
 parser.add_argument("--imx415-binned", action="store_true")
+parser.add_argument("--imx477", action="store_true")
 args = parser.parse_args()
 
 profile = json.loads(args.source.read_text())
+if args.imx477:
+    width, height = (1280, 720) if args.fps >= 60 else (1920, 1080)
+    profile["sensor_calib"].update(
+        resolution={"width": width, "height": height}, CISMinFps=args.fps
+    )
 for scene in profile["main_scene"]:
     for sub_scene in scene["sub_scene"]:
         isp = sub_scene["scene_isp21"]
