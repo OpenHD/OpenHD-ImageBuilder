@@ -31,6 +31,11 @@ if [[ ${1:-} == --require-camera-profile ]]; then
         echo 'The selected OpenHD and SysUtils packages must include camera profile 115 (IMX477).' >&2
         exit 1
     fi
+    if [[ ${OPENHD_LITE_IMAGE:-false} != true ]] &&
+       ! grep -aFq 'ROCK_3_IMX477' /usr/local/share/qopenhd-rockchip/QOpenHD; then
+        echo 'The selected QOpenHD package must include IMX477 camera selection.' >&2
+        exit 1
+    fi
 fi
 
 apt-get -y --no-install-recommends -o Acquire::Retries=5 install \
