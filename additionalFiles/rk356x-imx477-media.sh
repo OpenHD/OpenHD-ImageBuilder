@@ -2,8 +2,20 @@
 set -euo pipefail
 
 ready=/run/openhd-rk356x-imx477-ready
-if [[ ${1:-} == --check ]]; then
-    [[ -n ${2:-} && $(cat "$ready" 2>/dev/null || true) == "$2" ]] &&
+if [[ ${1:-} == --select ]]; then
+    case ${2:-} in
+        30|50|60|120) ;;
+        *) exit 2 ;;
+    esac
+    exec 9>"$ready.lock"
+    flock 9
+    if [[ $(cat "$ready" 2>/dev/null || true) != "$2" ]] ||
+       ! systemctl is-active --quiet rkaiq_3A; then
+        # The previous worker has released capture. ExecStartPre reads the
+        # persisted format, sets the sensor mode and selects the matching IQ.
+        systemctl restart rkaiq_3A
+    fi
+    [[ $(cat "$ready" 2>/dev/null || true) == "$2" ]] &&
         systemctl is-active --quiet rkaiq_3A
     exit $?
 fi
