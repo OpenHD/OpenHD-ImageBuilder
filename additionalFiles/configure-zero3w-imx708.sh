@@ -178,14 +178,14 @@ PY
 ln -sfn "$iq_profiles/imx708-color-lift.json" /etc/iqfiles/imx708_uhq_default.json
 
 python3 /opt/additionalFiles/zero3w-imx519-iq.py "$iq_profiles/imx708-color-lift.json"
-imx290_iq_ref=ed2f581955f1c51b5378bb3677e31af25b150f9c
+imx290_iq_ref=1ab988bf0b2875eea856b9d04c8e6fe0de4a7a7e
 imx290_iq_source="https://raw.githubusercontent.com/OpenHD/rockchip-iq-files/$imx290_iq_ref/radxa-zero3w/imx290"
 download "$imx290_iq_source/imx290-30.json" imx290-30.json \
-    b6368cba9a4a4b4c2ed2aed13701f2ab46e4dee4d5d99a7cac433eb395f10a00
+    0de039c78158f5826c9adf42c7ed430a958966dc077b43e870854e3b3f4f8e88
 download "$imx290_iq_source/imx290-60.json" imx290-60.json \
-    a1d3bd0aba1ae8d295a7b38f0df04536ebccc6045ab5a55881ed4228683dbb4c
+    89246e1e299cc13146999e5dc04df0b8e89f7de9f52541df989760e99d548332
 download "$imx290_iq_source/imx290-120.json" imx290-120.json \
-    22c033127c17213e4b88e599cb9ccef40d9d9cb6a28be81ec913c0b17d43ca2a
+    096419a1be9b8b8711e684f63af73613ed50a4623bf68c61cda5cacb2116bfbc
 imx290_iq_dir=/usr/share/openhd/iq-profiles/imx290
 install -d "$imx290_iq_dir"
 install -m 0644 imx290-{30,60,120}.json "$imx290_iq_dir/"
