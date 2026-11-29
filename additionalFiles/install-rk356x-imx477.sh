@@ -59,9 +59,9 @@ sed -i 's/\r$//' openhd_imx477.c
 patch -p0 < "$assets/rk356x-imx477-5.10.patch"
 printf '%s\n' 'obj-m := openhd_imx477.o' > Makefile
 
-iq_ref=268cfd3f4af8d404dcd9e845d8f15cc1ec44beec
+iq_ref=a73404cf50061a47f4945c8d449dd0683225cd21
 download "https://raw.githubusercontent.com/OpenHD/rockchip-iq-files/$iq_ref/radxa-zero3w/imx477/imx477_rpi-camera-hq_default.json" imx477.json \
-    fd46eba3e6b9aecb03ab750b23a14574709ace67917abe793375e44ee1bada4d
+    306ad8b6ec18816d13bc633897b615052fd29dfc7c4007777c5adc4958d10cd2
 profiles=/usr/share/openhd/iq-profiles/imx477
 install -d "$profiles"
 for fps in 30 50 60 120; do
