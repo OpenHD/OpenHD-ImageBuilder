@@ -29,7 +29,7 @@ for scene in profile["main_scene"]:
         isp["lsc_v2"]["common"]["enable"] = 0
         gamma = isp["agamma_calib_v10"]["GammaTuningPara"]
         gamma["Gamma_curve"] = [
-            round(4095 * (max(0, min(4095, value)) / 4095) ** 0.55)
+            round(4095 * (max(0, min(4095, value)) / 4095) ** 0.8)
             for value in gamma["Gamma_curve"]
         ]
 destination = Path("/usr/share/openhd/iq-profiles/imx290")
@@ -38,8 +38,14 @@ for fps in (30, 60, 120):
     sensor["CISMinFps"] = fps
     for scene in profile["main_scene"]:
         for sub_scene in scene["sub_scene"]:
-            ae = sub_scene["scene_isp21"]["ae_calib"]["CommCtrl"]
-            ae["AecFrameRateMode"].update(isFpsFix=1, FpsValue=fps)
+            ae = sub_scene["scene_isp21"]["ae_calib"]
+            ae["CommCtrl"]["AecFrameRateMode"].update(isFpsFix=1, FpsValue=fps)
+            # Use shutter time before raising analogue gain in low light.
+            # Leave five percent of the frame interval for sensor timing margin.
+            route = ae["LinearAeCtrl"]["Route"]
+            max_shutter = 0.95 / fps
+            route["TimeDot"] = [0] + [max_shutter] * (route["TimeDot_len"] - 1)
+            route["GainDot"] = [min(gain, 12) for gain in route["GainDot"]]
             if fps == 120:
-                ae["AecAntiFlicker"]["enable"] = 0
+                ae["CommCtrl"]["AecAntiFlicker"]["enable"] = 0
     (destination / f"imx290-{fps}.json").write_text(json.dumps(profile) + "\n")

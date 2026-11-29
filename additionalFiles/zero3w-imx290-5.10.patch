@@ -8,17 +8,19 @@
  #include <linux/delay.h>
  #include <linux/gpio/consumer.h>
  #include <linux/i2c.h>
-@@ -80,6 +81,9 @@
+@@ -80,6 +81,11 @@
  	struct v4l2_ctrl_handler ctrls;
  	struct v4l2_ctrl *link_freq;
  	struct v4l2_ctrl *pixel_rate;
++	struct v4l2_ctrl *hblank;
++	struct v4l2_ctrl *vblank;
 +	struct v4l2_ctrl *exposure;
 +	unsigned int fps_1080;
 +	bool streaming;
  
  	struct mutex lock;
  };
-@@ -113,6 +117,10 @@
+@@ -113,6 +119,10 @@
  
  static const struct imx290_regval imx290_global_init_settings[] = {
  	{ 0x3007, 0x00 },
@@ -29,7 +31,7 @@
  	{ 0x3018, 0x65 },
  	{ 0x3019, 0x04 },
  	{ 0x301a, 0x00 },
-@@ -190,22 +198,22 @@
+@@ -190,22 +200,22 @@
  	{ 0x3164, 0x1a },
  	{ 0x3480, 0x49 },
  	/* data rate settings */
@@ -61,7 +63,7 @@
  	{ 0x3455, 0x00 },
  };
  
-@@ -220,30 +228,30 @@
+@@ -220,30 +230,30 @@
  	{ 0x3419, 0x02 },
  	{ 0x3012, 0x64 },
  	{ 0x3013, 0x00 },
@@ -103,7 +105,7 @@
  	{ 0x3455, 0x00 },
  };
  
-@@ -276,7 +284,7 @@
+@@ -276,7 +286,7 @@
  #define FREQ_INDEX_720P		1
  static const s64 imx290_link_freq_2lanes[] = {
  	[FREQ_INDEX_1080P] = 445500000,
@@ -112,11 +114,14 @@
  };
  static const s64 imx290_link_freq_4lanes[] = {
  	[FREQ_INDEX_1080P] = 222750000,
-@@ -477,9 +485,25 @@
+@@ -477,9 +487,28 @@
  		return 0;
  
  	switch (ctrl->id) {
 -	case V4L2_CID_GAIN:
++	case V4L2_CID_VBLANK:
++		/* The selected sensor mode fixes VMAX. */
++		break;
 +	case V4L2_CID_ANALOGUE_GAIN:
  		ret = imx290_set_gain(imx290, ctrl->val);
  		break;
@@ -139,7 +144,48 @@
  	case V4L2_CID_TEST_PATTERN:
  		if (ctrl->val) {
  			imx290_write_reg(imx290, IMX290_BLKLEVEL_LOW, 0x00);
-@@ -628,6 +652,9 @@
+@@ -595,6 +624,40 @@
+ 	return pixel_rate;
+ }
+ 
++static unsigned int imx290_rk_hmax(const struct imx290 *imx290)
++{
++	if (imx290->current_mode->height == 720)
++		return 1650;
++	return imx290->fps_1080 == 30 ? 4400 : 2200;
++}
++
++static unsigned int imx290_rk_hblank(struct imx290 *imx290)
++{
++	/* HMAX uses the 148.5 MHz timing clock. V4L2 reports blanking
++	 * in the same units as the advertised pixel rate.
++	 */
++	u64 line_pixels = imx290_calc_pixel_rate(imx290) * imx290_rk_hmax(imx290);
++
++	return DIV_ROUND_CLOSEST_ULL(line_pixels, 148500000) -
++	       imx290->current_mode->width;
++}
++
++static unsigned int imx290_rk_vblank(const struct imx290 *imx290)
++{
++	return imx290->current_mode->height == 720 ? 30 : 45;
++}
++
++static void imx290_update_blanking(struct imx290 *imx290)
++{
++	unsigned int hblank = imx290_rk_hblank(imx290);
++	unsigned int vblank = imx290_rk_vblank(imx290);
++
++	if (imx290->hblank)
++		v4l2_ctrl_modify_range(imx290->hblank, hblank, hblank, 1, hblank);
++	if (imx290->vblank)
++		v4l2_ctrl_modify_range(imx290->vblank, vblank, vblank, 1, vblank);
++}
++
+ static int imx290_set_fmt(struct v4l2_subdev *sd,
+ 			  struct v4l2_subdev_pad_config *cfg,
+ 		      struct v4l2_subdev_format *fmt)
+@@ -628,7 +691,11 @@
  	} else {
  		format = &imx290->current_format;
  		imx290->current_mode = mode;
@@ -147,20 +193,22 @@
 +			v4l2_ctrl_modify_range(imx290->exposure, 1,
 +					      mode->height == 720 ? 747 : 1122, 1, 58);
  		imx290->bpp = imx290_formats[i].bpp;
++		imx290_update_blanking(imx290);
  
  		if (imx290->link_freq)
-@@ -712,6 +739,10 @@
+ 			__v4l2_ctrl_s_ctrl(imx290->link_freq,
+@@ -712,6 +779,10 @@
  /* Start streaming */
  static int imx290_start_streaming(struct imx290 *imx290)
  {
 +	const bool hd = imx290->current_mode->height == 720;
 +	const unsigned int vmax = hd ? 750 : 1125;
 +	const unsigned int shs = vmax - (hd ? 24 : 58) - 1;
-+	const unsigned int hmax = hd ? 1650 : imx290->fps_1080 == 30 ? 4400 : 2200;
++	const unsigned int hmax = imx290_rk_hmax(imx290);
  	int ret;
  
  	/* Set init register settings */
-@@ -737,7 +768,19 @@
+@@ -737,7 +808,19 @@
  		dev_err(imx290->dev, "Could not set current mode\n");
  		return ret;
  	}
@@ -181,7 +229,7 @@
  	if (ret < 0)
  		return ret;
  
-@@ -763,6 +806,9 @@
+@@ -763,6 +846,9 @@
  	struct imx290 *imx290 = to_imx290(sd);
  	int ret = 0;
  
@@ -191,7 +239,7 @@
  	if (enable) {
  		ret = pm_runtime_get_sync(imx290->dev);
  		if (ret < 0) {
-@@ -781,7 +827,10 @@
+@@ -781,7 +867,10 @@
  		pm_runtime_put(imx290->dev);
  	}
  
@@ -202,7 +250,7 @@
  
  	return ret;
  }
-@@ -887,20 +936,107 @@
+@@ -887,20 +976,108 @@
  	SET_RUNTIME_PM_OPS(imx290_power_off, imx290_power_on, NULL)
  };
  
@@ -263,6 +311,7 @@
 +		   (fps == 30 || fps == 60)) {
 +		if (fps != 120)
 +			imx290->fps_1080 = fps;
++		imx290_update_blanking(imx290);
 +		ret = imx290_rk_interval(sd, fi);
 +	}
 +	mutex_unlock(&imx290->lock);
@@ -310,13 +359,21 @@
  	.pad = &imx290_pad_ops,
  };
  
-@@ -1046,10 +1182,13 @@
+@@ -1046,10 +1223,21 @@
  	 */
  	imx290_entity_init_cfg(&imx290->sd, NULL);
  
 -	v4l2_ctrl_handler_init(&imx290->ctrls, 4);
 +	imx290->fps_1080 = 30;
-+	v4l2_ctrl_handler_init(&imx290->ctrls, 7);
++	v4l2_ctrl_handler_init(&imx290->ctrls, 9);
++	imx290->hblank = v4l2_ctrl_new_std(&imx290->ctrls, NULL, V4L2_CID_HBLANK,
++					 imx290_rk_hblank(imx290), imx290_rk_hblank(imx290),
++					 1, imx290_rk_hblank(imx290));
++	if (imx290->hblank)
++		imx290->hblank->flags |= V4L2_CTRL_FLAG_READ_ONLY;
++	imx290->vblank = v4l2_ctrl_new_std(&imx290->ctrls, &imx290_ctrl_ops,
++					 V4L2_CID_VBLANK, imx290_rk_vblank(imx290),
++					 imx290_rk_vblank(imx290), 1, imx290_rk_vblank(imx290));
 +	imx290->exposure = v4l2_ctrl_new_std(&imx290->ctrls, &imx290_ctrl_ops,
 +					    V4L2_CID_EXPOSURE, 1, 1122, 1, 58);
  
@@ -326,7 +383,7 @@
  
  	imx290->link_freq =
  		v4l2_ctrl_new_int_menu(&imx290->ctrls, &imx290_ctrl_ops,
-@@ -1079,6 +1218,8 @@
+@@ -1079,6 +1267,8 @@
  	}
  
  	v4l2_i2c_subdev_init(&imx290->sd, client, &imx290_subdev_ops);
@@ -335,7 +392,7 @@
  	imx290->sd.flags |= V4L2_SUBDEV_FL_HAS_DEVNODE;
  	imx290->sd.dev = &client->dev;
  	imx290->sd.entity.ops = &imx290_subdev_entity_ops;
-@@ -1091,7 +1232,7 @@
+@@ -1091,7 +1281,7 @@
  		goto free_ctrl;
  	}
  
