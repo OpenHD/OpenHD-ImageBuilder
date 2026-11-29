@@ -7,6 +7,10 @@ boot_overlays=/boot/dtbo
 overlay_name=rk3568-uart4-m1.dtbo
 overlay="$boot_overlays/$overlay_name"
 source_overlay="$overlay"
+npu_overlay="$boot_overlays/rk3568-npu-enable.dtbo"
+npu_source="$npu_overlay"
+[[ -f "$npu_source" ]] || npu_source="$npu_overlay.disabled"
+[[ -f "$npu_source" ]] || { echo 'Missing Zero 3W NPU overlay.' >&2; exit 1; }
 if [[ ! -f "$source_overlay" ]]; then
     source_overlay="$overlay.disabled"
 fi
@@ -26,8 +30,13 @@ overlays=("$boot_overlays"/*.dtbo)
 if [[ "$source_overlay" != "$overlay" ]]; then
     overlays+=("$source_overlay")
 fi
+if [[ "$npu_source" != "$npu_overlay" ]]; then
+    overlays+=("$npu_source")
+fi
 for dtb in "${base_dtbs[@]}"; do
     fdtoverlay -i "$dtb" -o "$merged" "${overlays[@]}"
+    [[ $(fdtget -t s "$merged" /npu@fde40000 status) == okay ]] ||
+        { echo "NPU overlay did not apply to $dtb." >&2; exit 1; }
     uart4=$(fdtget -t s "$merged" /aliases serial4)
     uart4_m1=$(fdtget -t s "$merged" /__symbols__ uart4m1_xfer)
     if [[ $(fdtget -t s "$merged" "$uart4" status) != okay ||
@@ -39,6 +48,9 @@ done
 
 if [[ "$source_overlay" != "$overlay" ]]; then
     mv -T "$source_overlay" "$overlay"
+fi
+if [[ "$npu_source" != "$npu_overlay" ]]; then
+    install -m 0644 "$npu_source" "$npu_overlay"
 fi
 
 # The vendor generator re-runs after camera and kernel changes. Keep the fix
@@ -62,6 +74,10 @@ if [ -n "${U_BOOT_FDT_OVERLAYS:-}" ]; then
         *" rk3568-uart4-m1.dtbo "*) ;;
         *) U_BOOT_FDT_OVERLAYS="$U_BOOT_FDT_OVERLAYS rk3568-uart4-m1.dtbo" ;;
     esac
+    case " $U_BOOT_FDT_OVERLAYS " in
+        *" rk3568-npu-enable.dtbo "*) ;;
+        *) U_BOOT_FDT_OVERLAYS="$U_BOOT_FDT_OVERLAYS rk3568-npu-enable.dtbo" ;;
+    esac
 fi
 EOF
 
@@ -69,3 +85,4 @@ u-boot-update
 grep -Fxq 'prompt 0' /boot/extlinux/extlinux.conf
 grep -Fxq 'timeout 0' /boot/extlinux/extlinux.conf
 grep -Eq '^[[:space:]]*fdtoverlays[[:space:]].*rk3568-uart4-m1\.dtbo([[:space:]]|$)' /boot/extlinux/extlinux.conf
+grep -Eq '^[[:space:]]*fdtoverlays[[:space:]].*rk3568-npu-enable\.dtbo([[:space:]]|$)' /boot/extlinux/extlinux.conf
