@@ -52,9 +52,11 @@ jobs:
   x86-openhd-os:
     name: Build OpenHD-OS on x86
     if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'x86'
-    uses: OpenHD/OpenHD-OS/.github/workflows/build.yml@d589830d4976ba3ecfacbab38c2245d893a3fceb
+    uses: OpenHD/OpenHD-OS/.github/workflows/build.yml@85fef6c89f8222e7282ec8cc66060494d8825d1b
     with:
       openhd_ref: dev-release
+      qopenhd_ref: dev-release
+      sysutils_ref: dev-release
 
   luckfox-pico-images:
     name: Luckfox Pico application overlay images
