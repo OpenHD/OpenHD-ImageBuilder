@@ -27,14 +27,15 @@ for package in "${packages[@]}"; do
       newest="$version"
     fi
     # The old epoch-1 packages sort above the current dated CI packages.
-    if [[ $rk356x_camera_image == true && $channel == dev-release ]]; then
+    if [[ $channel == dev-release ]]; then
       case "$package:${version#*:}" in
-        openhd:3.0-beta*|qopenhd-native-rk3566:3.0-alpha*)
-          if [[ -z $current_generation ]] || dpkg --compare-versions "$version" gt "$current_generation"; then
-            current_generation=$version
-          fi
-          ;;
+        openhd:3.0-beta*|openhd-x20:3.0-beta*) ;;
+        qopenhd-native-rk3566:3.0-alpha*) [[ $rk356x_camera_image == true ]] || continue ;;
+        *) continue ;;
       esac
+      if [[ -z $current_generation ]] || dpkg --compare-versions "$version" gt "$current_generation"; then
+        current_generation=$version
+      fi
     fi
   done < <(apt-cache madison "$package" | awk -F '|' -v feed="/openhd/$channel/" 'index($3, feed) {gsub(/^[ \t]+|[ \t]+$/, "", $2); print $2}')
   newest=${current_generation:-$newest}

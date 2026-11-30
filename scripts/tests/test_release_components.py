@@ -69,6 +69,37 @@ export OPENHD_COMPONENT_CHANNEL=dev-release
         self.assertIn("No dev-release package indexed for openhd", result.stderr)
         self.assertNotIn("UNEXPECTED_INSTALL", result.stdout)
 
+    def test_beta_backend_wins_over_epoch_one_in_development_images(self):
+        setup = r"""
+apt-cache() {
+  case "$2" in
+    openhd|openhd-x20)
+      printf '%s | 1:4.2.366 | https://dl.cloudsmith.io/public/openhd/%s/deb/debian Packages\n' "$2" "$OPENHD_COMPONENT_CHANNEL"
+      printf '%s | 3.0-beta4-202611302125-9c2c2d37 | https://dl.cloudsmith.io/public/openhd/%s/deb/debian Packages\n' "$2" "$OPENHD_COMPONENT_CHANNEL"
+      printf '%s | 3.0-beta4-202611282125-deadbeef | https://dl.cloudsmith.io/public/openhd/%s/deb/debian Packages\n' "$2" "$OPENHD_COMPONENT_CHANNEL"
+      ;;
+    *)
+      printf '%s | 1:4.2.10 | https://dl.cloudsmith.io/public/openhd/%s/deb/debian Packages\n' "$2" "$OPENHD_COMPONENT_CHANNEL"
+      ;;
+  esac
+}
+apt-mark() { :; }
+apt-get() { printf 'INSTALL %s\n' "$*"; exit 77; }
+"""
+        script = (ROOT / "additionalFiles/install-current-components.sh").read_text()
+        with tempfile.TemporaryDirectory() as fixture:
+            script = script.replace("/opt/additionalFiles", fixture)
+            for board, package in (("raspbian", "openhd"), ("radxa-debian-rock5a", "openhd"),
+                                   ("debian-X20", "openhd-x20")):
+                for channel in ("dev-release", "release"):
+                    with self.subTest(board=board, channel=channel):
+                        env = f"export OS={board} OPENHD_PACKAGE={package} OPENHD_COMPONENT_CHANNEL={channel}\n"
+                        result = subprocess.run(["bash"], input=setup + env + script, text=True, capture_output=True)
+                        self.assertEqual(result.returncode, 77, result.stderr)
+                        version = "3.0-beta4-202611302125-9c2c2d37" if channel == "dev-release" else "1:4.2.366"
+                        self.assertIn(f"{package}={version}", result.stdout)
+                        self.assertIn("openhd-sys-utils=1:4.2.10", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
