@@ -74,9 +74,10 @@ class ProductionTests(unittest.TestCase):
 
     def test_launcher_waits_for_import_and_is_idempotent(self):
         launcher=self.work/'start-ohd.sh'
-        launcher.write_text('#!/bin/sh\nnohup /ohd/usr/bin/openhd_sys_utils &\nnohup /ohd/usr/bin/openhd -a &\n')
+        launcher.write_text('#!/bin/sh\nmount --bind /ohd/ohd-rw /usr/local/share/openhd\nnohup /ohd/usr/bin/openhd_sys_utils &\nnohup /ohd/usr/bin/openhd -a &\n')
         prepare(launcher)
         text=launcher.read_text()
+        self.assertLess(text.index('ln -s openhd /usr/local/share/OpenHD'), text.index('openhd_sys_utils &'))
         self.assertLess(text.index('openhd_sys_utils &'),text.index('for openhd_wait'))
         self.assertLess(text.index('openhd_sys.sock'),text.index('nohup /ohd/usr/bin/openhd -a'))
         prepare(launcher)
