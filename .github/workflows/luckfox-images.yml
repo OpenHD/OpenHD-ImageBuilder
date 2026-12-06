@@ -36,7 +36,6 @@ jobs:
     timeout-minutes: 150
     outputs:
       matrix: ${{ steps.base.outputs.matrix }}
-      run: ${{ steps.base.outputs.run }}
     steps:
       - uses: actions/checkout@v7
       - name: Check assembly integrity boundaries
@@ -53,20 +52,24 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sdk_commit=$(gh api repos/OpenHD/luckfox-pico-sdk/commits/main --jq .sha)
+          sdk_commit=$(git -C pico-sdk rev-parse HEAD)
           base_run=$(gh run list --repo OpenHD/luckfox-pico-sdk --workflow build.yml \
             --branch main --commit "$sdk_commit" --limit 1 \
             --json databaseId --jq '.[0].databaseId // empty')
           if [ -n "$base_run" ]; then
-            gh run watch "$base_run" --repo OpenHD/luckfox-pico-sdk --interval 30 --exit-status
+            echo "Waiting for Luckfox SDK run $base_run"
+            while true; do
+              status=$(gh api "repos/OpenHD/luckfox-pico-sdk/actions/runs/$base_run" --jq .status)
+              [ "$status" != completed ] || break
+              sleep 30
+            done
           fi
       - id: base
         env:
-          GH_TOKEN: ${{ github.token }}
           TARGET: ${{ inputs.target }}
         run: |
-          echo "matrix=$(python3 pico-sdk/scripts/select_pico_targets.py "$TARGET")" >> "$GITHUB_OUTPUT"
-          echo "run=$(python3 scripts/fetch_pico_base.py --select-target "$TARGET")" >> "$GITHUB_OUTPUT"
+          matrix=$(python3 pico-sdk/scripts/select_pico_targets.py "$TARGET")
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
   images:
     name: Assemble ${{ matrix.name }}
     needs: [applications, prepare]
@@ -105,9 +108,10 @@ jobs:
           name: pico-applications
           path: applications
       - name: Fetch existing verified board base
-        env:
-          BASE_RUN: ${{ needs.prepare.outputs.run }}
-        run: python3 scripts/fetch_pico_base.py --target "$TARGET_ID" --run "$BASE_RUN" --output base
+        id: board-base
+        run: |
+          python3 scripts/fetch_pico_base.py --target "$TARGET_ID" --output base \
+            --github-output "$GITHUB_OUTPUT"
       - name: Overlay applications and verify unchanged board partitions
         run: |
           sudo python3 scripts/assemble_pico_image.py --base base --applications applications \
@@ -137,6 +141,7 @@ jobs:
       - name: Publish images and preserve reusable bases
         if: inputs.publish_cloudsmith
         env:
+          REFRESH_CLOUDSMITH_BASE: ${{ steps.board-base.outputs.refresh_cloudsmith }}
           CLOUDSMITH_API_KEY: ${{ secrets.CLOUDSMITH_API_KEY }}
         run: |
           set -euo pipefail
@@ -157,14 +162,17 @@ jobs:
             cloudsmith push raw --republish --name "$(basename "$artifact")" \
               --version "$version" openhd/dev-release "$artifact"
           done
-          # Seed permanent base files only once; ordinary image updates reuse them.
+          # Replace missing or incompatible bases with the verified SDK artifact.
           base_name="openhd-base-${TARGET_ID}"
-          if ! curl --fail --silent --head "https://dl.cloudsmith.io/public/openhd/dev-release/raw/names/${base_name}.json/versions/latest/${base_name}.json" >/dev/null; then
+          if [ "$REFRESH_CLOUDSMITH_BASE" = true ]; then
             mkdir base-publish
-          python3 - "$base_name" <<'PY'
+          python3 - "$base_name" "$version" <<'PY'
           import json, shutil, sys
           from pathlib import Path
-          meta = json.loads((Path('base') / (sys.argv[1] + '.json')).read_text())
+          metadata = sys.argv[1] + '.json'
+          meta = json.loads((Path('base') / metadata).read_text())
+          meta['cloudsmith_version'] = sys.argv[2]
+          (Path('base-publish') / metadata).write_text(json.dumps(meta) + '\n')
           for name in (meta['image'], meta.get('rootfs_seed')):
               if name:
                   shutil.copyfile(Path('base') / name, Path('base-publish') / name)
@@ -174,8 +182,9 @@ jobs:
               (cd base-publish && sha256sum "${base_name}-firmware.zip" > "${base_name}-firmware.zip.sha256")
             fi
             for artifact in base-publish/*; do
+              [ "$(basename "$artifact")" != "${base_name}.json" ] || continue
               cloudsmith push raw --republish --version "$version" openhd/dev-release "$artifact"
             done
             # Publish the discovery metadata last, once every base file is available.
-            cloudsmith push raw --republish --version "$version" openhd/dev-release "base/${base_name}.json"
+            cloudsmith push raw --republish --version "$version" openhd/dev-release "base-publish/${base_name}.json"
           fi

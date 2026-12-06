@@ -18,7 +18,9 @@ class BaseFetchTests(unittest.TestCase):
         def api(path):
             if '/workflows/' in path:
                 self.assertNotIn('event=push', path)
-                return {'workflow_runs': [{'id': 456}]}
+                return {'workflow_runs': [{'id': 789}, {'id': 456}]}
+            if '/789/' in path:
+                return {'artifacts': [{'name': 'openhd-base-' + target, 'expired': True}]}
             return {'artifacts': [{'name': 'openhd-base-' + target, 'expired': False}]}
         with patch.object(fetcher, 'api', side_effect=api):
             self.assertEqual(fetcher.select(target)['id'], 456)
@@ -30,26 +32,33 @@ class BaseFetchTests(unittest.TestCase):
         manifest = dict(target=target, runtime_abi='armv7a-hardfloat-uclibc',
                         image='firmware.zip', boot_medium='spi_nand', usb_role='host',
                         application_slots=False, usb_role_switching=True, rootfs_seed='seed.tar.xz',
+                        cloudsmith_version='2026-12-06-00-00-00',
                         sha256=hashlib.sha256(contents['firmware.zip']).hexdigest(),
                         rootfs_seed_sha256=hashlib.sha256(contents['seed.tar.xz']).hexdigest())
         contents[name + '.json'] = json.dumps(manifest).encode()
         for corrupt in (False, True):
             with self.subTest(corrupt=corrupt), tempfile.TemporaryDirectory() as tmp:
                 def retrieve(url, destination):
+                    self.assertIn('/versions/2026-12-06-00-00-00/', url)
                     data = contents[Path(destination).name]
                     if corrupt and Path(destination).name == 'seed.tar.xz':
                         data += b'corrupted'
                     Path(destination).write_bytes(data)
 
+                github_output = Path(tmp) / 'github-output'
                 with patch.object(fetcher.urllib.request, 'urlopen', return_value=io.BytesIO(json.dumps(manifest).encode())), \
                         patch.object(fetcher.urllib.request, 'urlretrieve', side_effect=retrieve), \
                         patch.object(fetcher.subprocess, 'run') as fallback:
                     if corrupt:
                         with self.assertRaisesRegex(ValueError, 'seed checksum'):
-                            fetcher.fetch(target, Path(tmp), 123)
+                            fetcher.fetch(target, Path(tmp), github_output=github_output)
                     else:
-                        self.assertEqual(fetcher.fetch(target, Path(tmp), 123), manifest)
+                        self.assertEqual(fetcher.fetch(target, Path(tmp), github_output=github_output), manifest)
                     fallback.assert_not_called()
+                if corrupt:
+                    self.assertFalse(github_output.exists())
+                else:
+                    self.assertEqual(github_output.read_text(), 'refresh_cloudsmith=false\n')
 
     def test_legacy_published_base_uses_selected_sdk_run(self):
         target = 'luckfox-pico-mini'
@@ -70,8 +79,12 @@ class BaseFetchTests(unittest.TestCase):
 
             with patch.object(fetcher.urllib.request, 'urlopen', return_value=io.BytesIO(json.dumps(legacy).encode())), \
                     patch.object(fetcher.urllib.request, 'urlretrieve') as published_download, \
-                    patch.object(fetcher.subprocess, 'run', side_effect=run):
-                result = fetcher.fetch(target, output, 123)
+                    patch.object(fetcher.subprocess, 'run', side_effect=run), \
+                    patch.object(fetcher, 'select', return_value={'id': 123}) as select:
+                github_output = output / 'github-output'
+                result = fetcher.fetch(target, output, github_output=github_output)
+                select.assert_called_once_with(target)
+                self.assertEqual(github_output.read_text(), 'refresh_cloudsmith=true\n')
             self.assertEqual(result['usb_role'], 'host')
             published_download.assert_not_called()
 
