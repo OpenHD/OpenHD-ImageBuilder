@@ -31,12 +31,17 @@ on:
         description: Source image run for publish-pi, or OpenHD component run for orqa
         required: false
         type: string
+      build_only:
+        description: Build and verify images without publishing
+        required: false
+        type: boolean
+        default: false
   push:
     branches:
       - dev-release
 
 concurrency:
-  group: final-image-ci-${{ github.event_name == 'workflow_dispatch' && inputs.target || github.ref }}
+  group: final-image-ci-${{ inputs.build_only && format('build-only-{0}-', github.ref) || '' }}${{ github.event_name == 'workflow_dispatch' && inputs.target || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -52,7 +57,7 @@ jobs:
   x86-openhd-os:
     name: Build OpenHD-OS on x86
     if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'x86'
-    uses: OpenHD/OpenHD-OS/.github/workflows/build.yml@2ce0fc4c6db11cc0b7da3b01a7ff330ca96127ec
+    uses: OpenHD/OpenHD-OS/.github/workflows/build.yml@40d7d6cee98bce8fdc1d5e6df5be2a90d49cd713
     with:
       openhd_ref: dev-release
       qopenhd_ref: dev-release
@@ -63,11 +68,12 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'luckfox' || inputs.target == 'luckfox-pico-mini-nand' || inputs.target == 'luckfox-pico-pro-max-nand'
     uses: ./.github/workflows/luckfox-images.yml
     with:
+      publish_cloudsmith: ${{ !inputs.build_only }}
       target: ${{ startsWith(inputs.target, 'luckfox-pico-') && inputs.target || 'all' }}
     secrets: inherit
 
   publish-existing-pi:
-    if: github.event_name == 'workflow_dispatch' && inputs.target == 'publish-pi'
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'publish-pi' && !inputs.build_only
     uses: ./.github/workflows/publish-pi-image.yml
     with:
       source_run: ${{ inputs.source_run }}
@@ -123,7 +129,7 @@ jobs:
           path: deploy/*.img
           if-no-files-found: error
       - name: Stage image on FleetControl
-        if: github.event_name == 'push' || inputs.target == 'all' || inputs.target == 'supported'
+        if: github.event_name == 'push' || (!inputs.build_only && (inputs.target == 'all' || inputs.target == 'supported'))
         env:
           FLEETCONTROL_DEV_IMAGE_TOKEN: ${{ secrets.FLEETCONTROL_DEV_IMAGE_TOKEN }}
         run: bash scripts/publish_dev_image.sh "${{ matrix.target }}" "deploy/openhd-image-${{ matrix.target }}-${DT}.img"
@@ -259,7 +265,7 @@ jobs:
           retention-days: 30
 
       - name: Stage X21B firmware and update on FleetControl
-        if: github.ref == 'refs/heads/dev-release'
+        if: github.ref == 'refs/heads/dev-release' && !inputs.build_only
         env:
           FLEETCONTROL_DEV_IMAGE_TOKEN: ${{ secrets.FLEETCONTROL_DEV_IMAGE_TOKEN }}
         run: |
@@ -268,7 +274,7 @@ jobs:
           bash scripts/publish_dev_image.sh x21b-update "x21-output/OpenHD-X21B-full-${DT}.ohd_base"
 
       - name: Promote completed X21B firmware and update
-        if: github.ref == 'refs/heads/dev-release'
+        if: github.ref == 'refs/heads/dev-release' && !inputs.build_only
         env:
           FLEETCONTROL_DEV_IMAGE_TOKEN: ${{ secrets.FLEETCONTROL_DEV_IMAGE_TOKEN }}
         run: |
@@ -282,9 +288,11 @@ jobs:
             "https://openhd.tech/api/internal/dev-images/${GITHUB_RUN_ID}/promote"
 
       - name: Install Cloudsmith CLI
+        if: ${{ !inputs.build_only }}
         run: pipx install cloudsmith-cli
 
       - name: Publish X21B update files to Cloudsmith
+        if: ${{ !inputs.build_only }}
         run: |
           set -euo pipefail
           : "${CLOUDSMITH_API_KEY:?CLOUDSMITH_API_KEY secret is required to publish X21B files}"
@@ -499,7 +507,7 @@ jobs:
           path: deploy/*.img
           if-no-files-found: error
       - name: Publish Zero 3W to the ImageWriter development catalog
-        if: matrix.target == 'radxa-zero3w'
+        if: matrix.target == 'radxa-zero3w' && !inputs.build_only
         env:
           FLEETCONTROL_DEV_IMAGE_TOKEN: ${{ secrets.FLEETCONTROL_DEV_IMAGE_TOKEN }}
         run: |
@@ -572,7 +580,7 @@ jobs:
 
   publish-pi-image:
     name: publish-pi-image
-    if: github.event_name == 'push' || inputs.target == 'all' || inputs.target == 'supported'
+    if: github.event_name == 'push' || (!inputs.build_only && (inputs.target == 'all' || inputs.target == 'supported'))
     needs:
       - supported-images
     runs-on: ubuntu-24.04
