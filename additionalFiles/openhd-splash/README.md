@@ -14,8 +14,9 @@ QOpenHD releases Plymouth before opening EGLFS. The last
 Plymouth frame is retained where the display driver supports it; the firmware
 or EGLFS mode transition can still briefly blank the display.
 
-OpenHD service output goes to `journalctl -u openhd`; manual console launches
-remain available. Kernel output is moved off the HDMI console to tty3.
+In Air mode OpenHD releases Plymouth and opens its terminal dashboard on tty1.
+In Ground mode QOpenHD handles the splash transition and OpenHD service output
+goes to `journalctl -u openhd`. Kernel output goes to tty3.
 
 To disable the splash on a device, remove the `20-boot-splash.conf` drop-ins for
 OpenHD and QOpenHD, remove `20-openhd-display.conf` from the Plymouth-start

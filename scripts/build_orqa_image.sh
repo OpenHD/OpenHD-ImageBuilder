@@ -147,6 +147,8 @@ install -D -m 0644 "${bundle_dir}/openhd-storage.json" \
   "${root_dir}/usr/local/share/openhd/orqa-storage.json"
 install -D -m 0755 "${payload_dir}/openhd" \
   "${root_dir}/usr/local/bin/openhd"
+install -D -m 0755 "${script_dir}/../additionalFiles/openhd-boot-console.sh" \
+  "${root_dir}/usr/local/libexec/openhd-boot-console"
 install -D -m 0755 "${payload_dir}/openhd_sys_utils" \
   "${root_dir}/usr/local/bin/openhd_sys_utils"
 install -D -m 0755 "${payload_dir}/iwconfig" \

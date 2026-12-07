@@ -8,7 +8,7 @@ StartLimitIntervalSec=0
 Type=simple
 User=root
 Environment="LIBCAMERA_LOG_LEVELS=*:ERROR"
-ExecStart=/usr/local/bin/openhd
+ExecStart=/usr/local/libexec/openhd-boot-console nxp
 Restart=always
 RestartSec=5
 LimitCORE=infinity

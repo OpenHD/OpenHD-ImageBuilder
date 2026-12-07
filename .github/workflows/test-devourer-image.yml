@@ -6,6 +6,7 @@ on:
       - additionalFiles/prepare-devourer-image.sh
       - additionalFiles/prepare-veye-image.sh
       - additionalFiles/configure-rpi-splash.sh
+      - additionalFiles/openhd-boot-console.sh
       - additionalFiles/configure-rockchip-native.sh
       - additionalFiles/rockchip-mali-runtime.py
       - additionalFiles/rockchip-silent-boot.py
@@ -20,6 +21,7 @@ on:
       - scripts/tests/test_veye_image.sh
       - scripts/tests/test_release_components.py
       - scripts/tests/test_rockchip_native.py
+      - scripts/tests/test_boot_console.py
       - .github/workflows/update-image.yml
       - stages/**
       - .github/workflows/test-devourer-image.yml
@@ -36,6 +38,7 @@ jobs:
           bash -n additionalFiles/prepare-devourer-image.sh
           bash -n additionalFiles/prepare-veye-image.sh
           bash -n additionalFiles/configure-rpi-splash.sh
+          sh -n additionalFiles/openhd-boot-console.sh
           bash -n additionalFiles/configure-rockchip-native.sh
           bash -n additionalFiles/install-current-components.sh
           bash -n scripts/common.sh
@@ -48,6 +51,8 @@ jobs:
           bash -n stages/Update/update.sh
       - name: Test release component selection
         run: python3 scripts/tests/test_release_components.py
+      - name: Test boot console handoff
+        run: python3 scripts/tests/test_boot_console.py
       - name: Test full Rockchip native display and removed Lite targets
         run: |
           sudo apt-get update

@@ -57,8 +57,11 @@ EOF
 else
   rm -f "$zero3w_dropin"
 fi
+install -D -m 0755 "$assets/openhd-boot-console.sh" "$root/usr/local/libexec/openhd-boot-console"
 cat > "$root/etc/systemd/system/openhd.service.d/20-boot-splash.conf" <<'EOF'
 [Service]
+ExecStart=
+ExecStart=/usr/local/libexec/openhd-boot-console rockchip
 StandardInput=null
 StandardOutput=journal
 StandardError=journal

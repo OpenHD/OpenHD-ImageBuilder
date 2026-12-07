@@ -88,7 +88,8 @@ class NativeImages(unittest.TestCase):
             # Exercise Zero 3W image policy with a stand-in for the download.
             assets = root / 'assets'
             assets.mkdir()
-            for name in ('configure-rockchip-native.sh', 'rockchip-silent-boot.py'):
+            for name in ('configure-rockchip-native.sh', 'rockchip-silent-boot.py',
+                         'openhd-boot-console.sh'):
                 shutil.copyfile(ROOT / 'additionalFiles' / name, assets / name)
             (assets / 'rockchip-mali-runtime.py').write_text(
                 'import sys\nassert sys.argv[-1] == "--zero3w"\n')

@@ -8,19 +8,20 @@ if ! grep -a -q 'QOpenHD startup splash: early first frame' /usr/local/bin/QOpen
     echo 'The Raspberry Pi splash requires the current QOpenHD startup-video package.' >&2
     exit 1
 fi
-assets=$(cd "$(dirname "$0")/openhd-splash" && pwd)
+script_dir=$(cd "$(dirname "$0")" && pwd)
+assets="$script_dir/openhd-splash"
 apt-get install -y --no-install-recommends plymouth plymouth-themes gstreamer1.0-libav
 install -d /usr/share/plymouth/themes/openhd
 install -m 0644 "$assets"/* /usr/share/plymouth/themes/openhd/
 plymouth-set-default-theme openhd
 
-# Avoid writing the dashboard over the splash. The interactive console remains
-# available when OpenHD is launched manually; service diagnostics go to journald.
+# Ground leaves the splash on screen for QOpenHD. Air starts on the console.
+install -D -m 0755 "$script_dir/openhd-boot-console.sh" /usr/local/libexec/openhd-boot-console
 install -d /etc/systemd/system/openhd.service.d /etc/systemd/system/qopenhd.service.d
 cat >/etc/systemd/system/openhd.service.d/20-boot-splash.conf <<'EOF'
 [Service]
-# Air units have no QOpenHD process to release the splash.
-ExecStartPre=-/bin/sh -c 'if [ -f /Config/openhd/air.txt ]; then /usr/bin/plymouth quit --retain-splash; fi'
+ExecStart=
+ExecStart=/usr/local/libexec/openhd-boot-console plymouth
 StandardInput=null
 StandardOutput=journal
 StandardError=journal

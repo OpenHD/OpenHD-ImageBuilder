@@ -167,6 +167,8 @@ on_chroot() {
         "${MNT_DIR}/opt/additionalFiles/prepare-veye-image.sh"
     install -m 0644 "${BASE_DIR}/additionalFiles/configure-rpi-splash.sh" \
         "${MNT_DIR}/opt/additionalFiles/configure-rpi-splash.sh"
+    install -m 0644 "${BASE_DIR}/additionalFiles/openhd-boot-console.sh" \
+        "${MNT_DIR}/opt/additionalFiles/openhd-boot-console.sh"
     install -m 0644 "${BASE_DIR}/additionalFiles/install-current-components.sh" \
         "${MNT_DIR}/opt/additionalFiles/install-current-components.sh"
     if [[ "${OPENHD_ZERO3W_IMX708:-false}" == true ]]; then
