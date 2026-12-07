@@ -23,8 +23,8 @@ if [[ "${1:-}" != --sensors-only ]]; then
         echo 'The Zero 3W executable lacks GStreamer audio capture support.' >&2
         exit 1
     fi
-    if grep -Eq 'NEEDED.*libgst(video|sdp)-' <<<"$needed"; then
-        echo 'The Zero 3W executable must use native MPP video.' >&2
+    if ! grep -aFq 'Isolated GStreamer worker for Camera index:' "$binary"; then
+        echo 'The Zero 3W executable lacks GStreamer video for USB cameras.' >&2
         exit 1
     fi
 fi

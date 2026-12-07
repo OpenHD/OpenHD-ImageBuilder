@@ -114,3 +114,11 @@ sudo systemctl restart rkaiq_3A
 
 The Zero 3W uses RKAIQ 5. Its existing RK3566 profiles and the two
 IMX708 profiles are staged independently of the Rock 5 files.
+
+## USB camera
+
+Select **USB camera** in ImageWriter to use a webcam as the sole physical
+camera and leave the secondary camera set to **None**. The USB camera uses
+software encoding. For a USB feed in the secondary slot, select USB there in
+QOpenHD. To run with only that feed, select the dummy source for the primary
+slot and turn its **Camera stream** off.
