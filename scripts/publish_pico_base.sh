@@ -29,7 +29,8 @@ test "${#fields[@]}" -ge 2
 commit="${fields[0]}"
 endpoint=https://fra1.digitaloceanspaces.com
 bucket="$endpoint/openhd-images/BaseImages/Pico/$target"
-prefix="s3://openhd-images/BaseImages/Pico/$target"
+object_prefix="BaseImages/Pico/$target/"
+prefix="s3://openhd-images/${object_prefix%/}"
 upload() {
     aws --endpoint-url "$endpoint" s3 cp --only-show-errors --acl public-read "$1" "$2"
 }
@@ -44,3 +45,27 @@ fi
 upload "$manifest" "$prefix/$name.json"
 curl -fsS --retry 5 --retry-all-errors "$bucket/$name.json" |
     cmp "$manifest" -
+
+# Only SDK-revision directories inside this target belong to this publisher.
+# Keep the stable manifest and unrelated bucket objects outside this cleanup.
+revisions=$(aws --endpoint-url "$endpoint" s3api list-objects-v2 \
+    --bucket openhd-images --prefix "$object_prefix" --delimiter / \
+    --query 'CommonPrefixes[].Prefix' --output json)
+old_revisions=$(python3 - "$object_prefix" "$commit" "$revisions" <<'PY'
+import json
+import re
+import sys
+
+prefix, current, data = sys.argv[1:]
+for key in json.loads(data) or []:
+    if key.startswith(prefix):
+        revision = key[len(prefix):].removesuffix('/')
+        if re.fullmatch(r'[0-9a-f]{40}', revision) and revision != current:
+            print(revision)
+PY
+)
+if [[ -n "$old_revisions" ]]; then
+    while IFS= read -r revision; do
+        aws --endpoint-url "$endpoint" s3 rm --only-show-errors --recursive "$prefix/$revision/"
+    done <<< "$old_revisions"
+fi

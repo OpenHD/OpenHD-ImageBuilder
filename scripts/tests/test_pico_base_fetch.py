@@ -5,6 +5,8 @@ import json
 import os
 from pathlib import Path
 import sys
+import shutil
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -33,6 +35,44 @@ class BaseFetchTests(unittest.TestCase):
                 ]), patch.object(waiter.time, 'sleep') as sleep:
             waiter.main()
             sleep.assert_called_once_with(30)
+
+    @unittest.skipUnless(os.name == 'posix' and shutil.which('bash'), 'Bash fixture')
+    def test_spaces_retention_keeps_current_revision_and_other_bucket_objects(self):
+        target = 'luckfox-pico-pro-max'
+        current = 'a' * 40
+        previous = 'b' * 40
+        prefix = f'BaseImages/Pico/{target}/'
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = root / f'openhd-base-{target}.json'
+            manifest.write_text(json.dumps(dict(target=target, sdk_commit=current, image='disk.img.xz')))
+            revisions = root / 'revisions.json'
+            revisions.write_text(json.dumps([
+                prefix + current + '/', prefix + previous + '/', prefix + 'manual/',
+                'BaseImages/Pico/luckfox-pico-mini/' + previous + '/',
+            ]))
+            calls = root / 'calls'
+            for command, body in {
+                'aws': 'printf "%s\n" "$*" >> "$CALLS"\nif [[ "$*" == *list-objects-v2* ]]; then cat "$REVISIONS"; fi\n',
+                'curl': 'if [[ "$FAIL_READ" == 1 ]]; then exit 1; fi\ncat "$MANIFEST"\n',
+            }.items():
+                tool = root / command
+                tool.write_text('#!/bin/bash\n' + body)
+                tool.chmod(0o755)
+            script = Path(fetcher.__file__).with_name('publish_pico_base.sh')
+            env = dict(os.environ, PATH=str(root) + ':' + os.environ['PATH'],
+                       AWS_ACCESS_KEY_ID='test', AWS_SECRET_ACCESS_KEY='test',
+                       CALLS=str(calls), REVISIONS=str(revisions), MANIFEST=str(manifest), FAIL_READ='1')
+            rejected = subprocess.run(['bash', str(script), target, tmp], env=env)
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertNotIn('s3 rm', calls.read_text())
+
+            calls.write_text('')
+            env['FAIL_READ'] = '0'
+            subprocess.run(['bash', str(script), target, tmp], env=env, check=True)
+            removes = [command for command in calls.read_text().splitlines() if 's3 rm' in command]
+            self.assertEqual(len(removes), 1)
+            self.assertTrue(removes[0].endswith(prefix + previous + '/'))
 
     def test_select_specific_nand_base_from_manual_sdk_build(self):
         target = 'luckfox-pico-pro-max-nand'

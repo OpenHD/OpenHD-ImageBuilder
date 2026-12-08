@@ -62,6 +62,9 @@ jobs:
   images:
     name: Assemble ${{ matrix.name }}
     needs: [applications, prepare]
+    concurrency:
+      group: openhd-pico-base-${{ matrix.id }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
