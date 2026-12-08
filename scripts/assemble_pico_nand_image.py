@@ -117,7 +117,7 @@ def assemble(base, applications, sdk, target, output):
         config = root / 'usr/local/share/OpenHD/SysUtils/config.json'
         config.parent.mkdir(parents=True, exist_ok=True)
         config.write_text(json.dumps(dict(platform_type=25, platform_name='RV110X', run_mode='air',
-            camera_type=140, camera_resolution_fps='1280x720@60', firstboot=False,
+            camera_type=140, firstboot=False,
             init_system='init.d', shell='busybox', wifi_enable_autodetect=True,
             disable_ethernet_link=True, air_unit_ip='192.168.3.1',
             ground_unit_ip='192.168.3.2'), indent=2) + '\n')
@@ -136,7 +136,7 @@ def assemble(base, applications, sdk, target, output):
             base_image_sha256=meta['sha256'], sdk_sha256=app['sdk_sha256'], assembly='existing-nand-base-application-overlay',
             video_backend='native-pico-mpi', gstreamer=False, devourer=True, webui=False,
             usb_role='host', usb_role_switching=True, provisioning='ubi-static-rootfs-v1',
-            application_slots=False, config_mount='userdata-bind-v1', usb_ethernet_ip='192.168.3.1', usb_host_ip='192.168.3.2', sensor='MIS5001', camera_format='1280x720@60',
+            application_slots=False, config_mount='userdata-bind-v1', usb_ethernet_ip='192.168.3.1', usb_host_ip='192.168.3.2',
             runtime_elf_files_checked=checked, nand_capacity=profile['capacity'],
             nand_partition_bytes=sum(size for _, size in nand.PARTITIONS.values()),
             runtime_files={name: nand.digest(root / name) for name in app['files']})

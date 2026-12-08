@@ -44,7 +44,8 @@ class ImageSetupTests(unittest.TestCase):
         install_recordings(self.root)
         script = self.root / 'etc/init.d/S97openhd-recordings'
         text = script.read_text()
-        for path in ('/proc/mounts', '/Config', '/usr/local/share/openhd', '/Video', '/sys/bus/platform/drivers/dwmmc_rockchip'):
+        for path in ('/proc/mounts', '/Config', '/usr/local/share/openhd', '/Video',
+                     '/sys/bus/platform/drivers/dwmmc_rockchip', '/sys/class/video4linux'):
             text = text.replace(path, str(self.root) + path)
         script.write_text(text)
         mounts_file = self.root / 'proc/mounts'
@@ -84,6 +85,24 @@ class ImageSetupTests(unittest.TestCase):
         self.assertFalse((self.root / 'mount-calls').exists())
         self.assertEqual(self.startup('/dev/mmcblk1p1: LABEL="RECORDINGS"\n').returncode, 0)
         self.assertEqual(json.loads(settings.read_text())['air_recording'], 2)
+
+    def test_sc3336_uses_its_own_settings_and_recording_markers(self):
+        mis5001 = self.settings(2)
+        sensor = self.root / 'sys/class/video4linux/v4l-subdev7'
+        sensor.mkdir(parents=True)
+        (sensor / 'name').write_text('m00_b_sc3336 4-0030\n')
+        sc3336 = mis5001.with_name('LUCKFOX_SC3336_0.json')
+        card = '/dev/mmcblk1p1: LABEL="RECORDINGS"\n'
+        (self.root / 'Config').mkdir()
+        (self.root / 'Config/.sd-recording-initialized').touch()
+
+        self.assertEqual(self.startup(card).returncode, 0)
+        self.assertEqual(json.loads(sc3336.read_text())['air_recording'], 1)
+        self.assertEqual(self.startup().returncode, 0)
+        self.assertEqual(json.loads(sc3336.read_text())['air_recording'], 0)
+        self.assertEqual(json.loads(mis5001.read_text())['air_recording'], 2)
+        self.assertEqual(self.startup(card).returncode, 0)
+        self.assertEqual(json.loads(sc3336.read_text())['air_recording'], 1)
 
     def test_failed_mount_and_ambiguous_cards_do_not_enable_recording(self):
         settings = self.settings(0)

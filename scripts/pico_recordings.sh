@@ -3,8 +3,17 @@
 # Never format automatically or fall back to recording into the rootfs.
 [ "$1" = start ] || exit 0
 set -eu
-settings=/usr/local/share/openhd/video/LUCKFOX_MIS5001_0.json
-suspended=/Config/.sd-recording-suspended
+profile=LUCKFOX_MIS5001
+suffix=
+for node in /sys/class/video4linux/v4l-subdev*/name; do
+    [ -r "$node" ] || continue
+    IFS= read -r name < "$node" || continue
+    case "$name" in
+        *"_sc3336 "*) profile=LUCKFOX_SC3336; suffix=-sc3336; break ;;
+    esac
+done
+settings=/usr/local/share/openhd/video/${profile}_0.json
+suspended=/Config/.sd-recording-suspended$suffix
 no_card() {
     if [ -f "$settings" ]; then
         mode=$(sed -n 's/.*"air_recording"[[:space:]]*:[[:space:]]*\([012]\).*/\1/p' "$settings")
@@ -77,7 +86,7 @@ if [ -f "$suspended" ] && [ -f "$settings" ]; then
 fi
 # Enable recording once after a usable card is first mounted. Later user
 # changes to recording mode remain authoritative.
-marker=/Config/.sd-recording-initialized
+marker=/Config/.sd-recording-initialized$suffix
 if [ ! -e "$marker" ]; then
     mkdir -p "$(dirname "$settings")" /Config
     if [ -f "$settings" ]; then
