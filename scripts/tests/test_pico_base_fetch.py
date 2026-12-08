@@ -90,14 +90,14 @@ class BaseFetchTests(unittest.TestCase):
         manifest = dict(target=target, runtime_abi='armv7a-hardfloat-uclibc',
                         image='firmware.zip', boot_medium='spi_nand', usb_role='host',
                         application_slots=False, usb_role_switching=True, rootfs_seed='seed.tar.xz',
-                        cloudsmith_version='2026-12-06-00-00-00',
+                        sdk_commit='a' * 40,
                         sha256=hashlib.sha256(contents['firmware.zip']).hexdigest(),
                         rootfs_seed_sha256=hashlib.sha256(contents['seed.tar.xz']).hexdigest())
         contents[name + '.json'] = json.dumps(manifest).encode()
         for corrupt in (False, True):
             with self.subTest(corrupt=corrupt), tempfile.TemporaryDirectory() as tmp:
                 def retrieve(url, destination):
-                    self.assertIn('/versions/2026-12-06-00-00-00/', url)
+                    self.assertIn('/BaseImages/Pico/' + target + '/' + 'a' * 40 + '/', url)
                     data = contents[Path(destination).name]
                     if corrupt and Path(destination).name == 'seed.tar.xz':
                         data += b'corrupted'
@@ -116,7 +116,7 @@ class BaseFetchTests(unittest.TestCase):
                 if corrupt:
                     self.assertFalse(github_output.exists())
                 else:
-                    self.assertEqual(github_output.read_text(), 'refresh_cloudsmith=false\n')
+                    self.assertEqual(github_output.read_text(), 'publish_base=false\n')
 
     def test_legacy_published_base_uses_selected_sdk_run(self):
         target = 'luckfox-pico-mini'
@@ -142,7 +142,7 @@ class BaseFetchTests(unittest.TestCase):
                 github_output = output / 'github-output'
                 result = fetcher.fetch(target, output, github_output=github_output)
                 select.assert_called_once_with(target)
-                self.assertEqual(github_output.read_text(), 'refresh_cloudsmith=true\n')
+                self.assertEqual(github_output.read_text(), 'publish_base=true\n')
             self.assertEqual(result['usb_role'], 'host')
             published_download.assert_not_called()
 

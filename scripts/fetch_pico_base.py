@@ -1,4 +1,4 @@
-"""Fetch a verified Pico board base from Cloudsmith or a retained SDK build."""
+"""Fetch a verified Pico board base from OpenHD Spaces or a retained SDK build."""
 import argparse
 import hashlib
 import json
@@ -9,16 +9,18 @@ import urllib.parse
 import urllib.request
 
 REPO = 'OpenHD/luckfox-pico-sdk'
-BASE_URL = 'https://dl.cloudsmith.io/public/openhd/dev-release/raw/names/'
+BASE_URL = 'https://fra1.digitaloceanspaces.com/openhd-images/BaseImages/Pico/'
 
 
 def requires_current_sdk(target):
     return target.endswith('-nand') or target == 'luckfox-pico-pro-max'
 
 
-def published_url(filename, version='latest'):
-    name = urllib.parse.quote(filename, safe='')
-    return BASE_URL + name + '/versions/' + urllib.parse.quote(version, safe='') + '/' + name
+def published_url(target, filename, version=None):
+    if version is not None and not re.fullmatch(r'[0-9a-f]{40}', version):
+        raise ValueError('Invalid SDK revision in published Pico base metadata')
+    parts = [target, version, filename] if version else [target, filename]
+    return BASE_URL + '/'.join(urllib.parse.quote(part, safe='') for part in parts)
 
 
 def api(path):
@@ -58,7 +60,7 @@ def fetch(target, output, run=None, github_output=None, sdk_commit=None):
     name = 'openhd-base-' + target
     from_artifact = False
     try:
-        with urllib.request.urlopen(published_url(name + '.json'), timeout=30) as response:
+        with urllib.request.urlopen(published_url(target, name + '.json'), timeout=30) as response:
             manifest = json.load(response)
         if manifest['target'] != target or manifest['runtime_abi'] != 'armv7a-hardfloat-uclibc':
             raise ValueError('Wrong published Pico base')
@@ -68,7 +70,7 @@ def fetch(target, output, run=None, github_output=None, sdk_commit=None):
             raise IncompatiblePublishedBase('Published Pico base predates selectable USB host/Ethernet support')
         if Path(manifest['image']).name != manifest['image']:
             raise ValueError('Invalid Pico base image filename')
-        version = manifest.get('cloudsmith_version', 'latest')
+        version = manifest['sdk_commit']
         filenames = [manifest['image']]
         if manifest['boot_medium'] == 'spi_nand':
             seed = manifest.get('rootfs_seed', '')
@@ -78,14 +80,14 @@ def fetch(target, output, run=None, github_output=None, sdk_commit=None):
         if manifest['boot_medium'] == 'emmc':
             filenames += [name + '-firmware.zip', name + '-firmware.zip.sha256']
         for filename in filenames:
-            urllib.request.urlretrieve(published_url(filename, version), output / filename)
+            urllib.request.urlretrieve(published_url(target, filename, version), output / filename)
         if manifest['boot_medium'] == 'emmc':
             (output / (name + '-firmware.zip')).rename(output / 'firmware.zip')
             checksum = (output / (name + '-firmware.zip.sha256')).read_text().split()[0]
             if digest(output / 'firmware.zip') != checksum:
                 raise ValueError('Published base firmware checksum mismatch')
     except (urllib.error.HTTPError, IncompatiblePublishedBase) as error:
-        if isinstance(error, urllib.error.HTTPError) and error.code != 404:
+        if isinstance(error, urllib.error.HTTPError) and error.code not in (403, 404):
             raise
         if run is None:
             run = (select(target, sdk_commit) if sdk_commit else select(target))['id']
@@ -127,7 +129,7 @@ def fetch(target, output, run=None, github_output=None, sdk_commit=None):
     (output / (name + '.json')).write_text(json.dumps(manifest) + '\n')
     if github_output is not None:
         with github_output.open('a') as stream:
-            stream.write(f"refresh_cloudsmith={'true' if from_artifact else 'false'}\n")
+            stream.write(f"publish_base={'true' if from_artifact else 'false'}\n")
     return manifest
 
 
