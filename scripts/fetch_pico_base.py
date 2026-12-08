@@ -22,9 +22,11 @@ def api(path):
 
 
 def select(target, sdk_commit=None):
-    query = 'status=completed&branch=main&per_page=30'
+    query = 'branch=main&per_page=30'
     if sdk_commit:
         query += '&head_sha=' + urllib.parse.quote(sdk_commit, safe='')
+    else:
+        query += '&status=completed'
     runs = api(f'repos/{REPO}/actions/workflows/build.yml/runs?{query}')
     name = 'openhd-base-' + target
     for run in runs['workflow_runs']:

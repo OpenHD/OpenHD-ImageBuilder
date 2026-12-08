@@ -47,32 +47,23 @@ jobs:
           ref: main
           path: pico-sdk
           sparse-checkout: scripts
-      - name: Wait for the current SDK board-base build
-        id: sdk
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          sdk_commit=$(git -C pico-sdk rev-parse HEAD)
-          echo "commit=$sdk_commit" >> "$GITHUB_OUTPUT"
-          base_run=$(gh run list --repo OpenHD/luckfox-pico-sdk --workflow build.yml \
-            --branch main --commit "$sdk_commit" --limit 1 \
-            --json databaseId --jq '.[0].databaseId // empty')
-          if [ -n "$base_run" ]; then
-            echo "Waiting for Luckfox SDK run $base_run"
-            while true; do
-              status=$(gh api "repos/OpenHD/luckfox-pico-sdk/actions/runs/$base_run" --jq .status)
-              [ "$status" != completed ] || break
-              sleep 30
-            done
-          fi
       - id: base
         env:
           TARGET: ${{ inputs.target }}
         run: |
           matrix=$(python3 pico-sdk/scripts/select_pico_targets.py "$TARGET")
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+      - name: Wait for the required NAND board bases
+        id: sdk
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BOARD_MATRIX: ${{ steps.base.outputs.matrix }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_commit=$(git -C pico-sdk rev-parse HEAD)
+          echo "commit=$sdk_commit" >> "$GITHUB_OUTPUT"
+          python3 scripts/wait_pico_nand_bases.py "$sdk_commit"
   images:
     name: Assemble ${{ matrix.name }}
     needs: [applications, prepare]

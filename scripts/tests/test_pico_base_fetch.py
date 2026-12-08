@@ -2,6 +2,7 @@
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -10,9 +11,27 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import fetch_pico_base as fetcher
+import wait_pico_nand_bases as waiter
 
 
 class BaseFetchTests(unittest.TestCase):
+    def test_wait_releases_assembly_when_nand_artifacts_are_ready(self):
+        matrix = {'include': [
+            {'id': 'luckfox-pico-mini-nand', 'boot_medium': 'spi_nand'},
+            {'id': 'luckfox-pico-pro-max-nand', 'boot_medium': 'spi_nand'},
+            {'id': 'luckfox-pico-mini', 'boot_medium': 'sd_card'},
+        ]}
+        running = {'workflow_runs': [{'id': 42, 'status': 'in_progress'}]}
+        mini = {'name': 'openhd-base-luckfox-pico-mini-nand', 'expired': False}
+        pro = {'name': 'openhd-base-luckfox-pico-pro-max-nand', 'expired': False}
+        with patch.dict(os.environ, {'BOARD_MATRIX': json.dumps(matrix)}), \
+                patch.object(sys, 'argv', ['wait_pico_nand_bases.py', 'a' * 40]), \
+                patch.object(waiter, 'api', side_effect=[
+                    running, {'artifacts': [mini]}, running, {'artifacts': [mini, pro]},
+                ]), patch.object(waiter.time, 'sleep') as sleep:
+            waiter.main()
+            sleep.assert_called_once_with(30)
+
     def test_select_specific_nand_base_from_manual_sdk_build(self):
         target = 'luckfox-pico-pro-max-nand'
         def api(path):
@@ -43,7 +62,8 @@ class BaseFetchTests(unittest.TestCase):
             def api(path):
                 if '/workflows/' in path:
                     self.assertIn('head_sha=' + current, path)
-                    return {'workflow_runs': [{'id': 123}]}
+                    self.assertNotIn('status=completed', path)
+                    return {'workflow_runs': [{'id': 123, 'status': 'in_progress'}]}
                 return {'artifacts': [{'name': name, 'expired': False}]}
 
             def run(command, **kwargs):
