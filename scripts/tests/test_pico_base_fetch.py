@@ -11,23 +11,25 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import fetch_pico_base as fetcher
-import wait_pico_nand_bases as waiter
+import wait_pico_bases as waiter
 
 
 class BaseFetchTests(unittest.TestCase):
-    def test_wait_releases_assembly_when_nand_artifacts_are_ready(self):
+    def test_wait_releases_assembly_when_pro_max_sd_and_nand_artifacts_are_ready(self):
         matrix = {'include': [
             {'id': 'luckfox-pico-mini-nand', 'boot_medium': 'spi_nand'},
             {'id': 'luckfox-pico-pro-max-nand', 'boot_medium': 'spi_nand'},
             {'id': 'luckfox-pico-mini', 'boot_medium': 'sd_card'},
+            {'id': 'luckfox-pico-pro-max', 'boot_medium': 'sd_card'},
         ]}
         running = {'workflow_runs': [{'id': 42, 'status': 'in_progress'}]}
         mini = {'name': 'openhd-base-luckfox-pico-mini-nand', 'expired': False}
         pro = {'name': 'openhd-base-luckfox-pico-pro-max-nand', 'expired': False}
+        pro_sd = {'name': 'openhd-base-luckfox-pico-pro-max', 'expired': False}
         with patch.dict(os.environ, {'BOARD_MATRIX': json.dumps(matrix)}), \
-                patch.object(sys, 'argv', ['wait_pico_nand_bases.py', 'a' * 40]), \
+                patch.object(sys, 'argv', ['wait_pico_bases.py', 'a' * 40]), \
                 patch.object(waiter, 'api', side_effect=[
-                    running, {'artifacts': [mini]}, running, {'artifacts': [mini, pro]},
+                    running, {'artifacts': [mini, pro]}, running, {'artifacts': [mini, pro, pro_sd]},
                 ]), patch.object(waiter.time, 'sleep') as sleep:
             waiter.main()
             sleep.assert_called_once_with(30)

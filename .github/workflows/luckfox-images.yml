@@ -53,7 +53,7 @@ jobs:
         run: |
           matrix=$(python3 pico-sdk/scripts/select_pico_targets.py "$TARGET")
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
-      - name: Wait for the required NAND board bases
+      - name: Wait for the required Pico board bases
         id: sdk
         env:
           GH_TOKEN: ${{ github.token }}
@@ -63,7 +63,7 @@ jobs:
           set -euo pipefail
           sdk_commit=$(git -C pico-sdk rev-parse HEAD)
           echo "commit=$sdk_commit" >> "$GITHUB_OUTPUT"
-          python3 scripts/wait_pico_nand_bases.py "$sdk_commit"
+          python3 scripts/wait_pico_bases.py "$sdk_commit"
   images:
     name: Assemble ${{ matrix.name }}
     needs: [applications, prepare]
@@ -104,12 +104,9 @@ jobs:
       - name: Fetch existing verified board base
         id: board-base
         run: |
-          args=()
-          case "$TARGET_ID" in
-            *-nand) args+=(--sdk-commit "$(git -C pico-sdk rev-parse HEAD)") ;;
-          esac
           python3 scripts/fetch_pico_base.py --target "$TARGET_ID" --output base \
-            --github-output "$GITHUB_OUTPUT" "${args[@]}"
+            --github-output "$GITHUB_OUTPUT" \
+            --assembly-sdk-commit "$(git -C pico-sdk rev-parse HEAD)"
       - name: Overlay applications and verify unchanged board partitions
         run: |
           sudo python3 scripts/assemble_pico_image.py --base base --applications applications \

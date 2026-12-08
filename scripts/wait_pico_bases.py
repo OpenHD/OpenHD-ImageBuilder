@@ -1,17 +1,17 @@
-"""Wait for the NAND artifacts without waiting for the other jobs in the SDK matrix."""
+"""Wait for the required board bases without waiting for the entire SDK matrix."""
 import json
 import os
 import sys
 import time
 
-from fetch_pico_base import REPO, api
+from fetch_pico_base import REPO, api, requires_current_sdk
 
 
 def main():
     sdk_commit = sys.argv[1]
     matrix = json.loads(os.environ['BOARD_MATRIX'])['include']
     targets = {f"openhd-base-{board['id']}" for board in matrix
-               if board['boot_medium'] == 'spi_nand'}
+               if requires_current_sdk(board['id'])}
     while targets:
         runs = api(f'repos/{REPO}/actions/workflows/build.yml/runs?branch=main&head_sha={sdk_commit}')['workflow_runs']
         available = set()

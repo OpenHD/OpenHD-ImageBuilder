@@ -12,6 +12,10 @@ REPO = 'OpenHD/luckfox-pico-sdk'
 BASE_URL = 'https://dl.cloudsmith.io/public/openhd/dev-release/raw/names/'
 
 
+def requires_current_sdk(target):
+    return target.endswith('-nand') or target == 'luckfox-pico-pro-max'
+
+
 def published_url(filename, version='latest'):
     name = urllib.parse.quote(filename, safe='')
     return BASE_URL + name + '/versions/' + urllib.parse.quote(version, safe='') + '/' + name
@@ -59,7 +63,7 @@ def fetch(target, output, run=None, github_output=None, sdk_commit=None):
         if manifest['target'] != target or manifest['runtime_abi'] != 'armv7a-hardfloat-uclibc':
             raise ValueError('Wrong published Pico base')
         if sdk_commit and manifest.get('sdk_commit') != sdk_commit:
-            raise IncompatiblePublishedBase('Published NAND base is from a different SDK revision')
+            raise IncompatiblePublishedBase('Published Pico base is from a different SDK revision')
         if manifest.get('usb_role') != 'host' or manifest.get('usb_role_switching') is not True:
             raise IncompatiblePublishedBase('Published Pico base predates selectable USB host/Ethernet support')
         if Path(manifest['image']).name != manifest['image']:
@@ -103,7 +107,7 @@ def fetch(target, output, run=None, github_output=None, sdk_commit=None):
     if manifest['target'] != target or manifest['runtime_abi'] != 'armv7a-hardfloat-uclibc':
         raise ValueError('Base target or ABI mismatch')
     if sdk_commit and manifest.get('sdk_commit') != sdk_commit:
-        raise ValueError(f'Pico NAND base does not match SDK revision {sdk_commit}')
+        raise ValueError(f'Pico base does not match SDK revision {sdk_commit}')
     if manifest.get('usb_role') != 'host':
         raise ValueError('Selected Pico base lacks USB host support; rebuild SDK board bases')
     if manifest.get('usb_role_switching') is not True:
@@ -132,7 +136,8 @@ if __name__ == '__main__':
     p.add_argument('--target', required=True)
     p.add_argument('--output', type=Path, required=True)
     p.add_argument('--run', type=int)
-    p.add_argument('--sdk-commit')
+    p.add_argument('--assembly-sdk-commit')
     p.add_argument('--github-output', type=Path)
     a = p.parse_args()
-    fetch(a.target, a.output, a.run, a.github_output, a.sdk_commit)
+    sdk_commit = a.assembly_sdk_commit if requires_current_sdk(a.target) else None
+    fetch(a.target, a.output, a.run, a.github_output, sdk_commit)
