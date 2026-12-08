@@ -2,23 +2,14 @@ name: Assemble Pico images from existing bases
 on:
   workflow_call:
     inputs:
-      publish_cloudsmith:
-        type: boolean
-        default: true
       target:
         type: string
         default: all
     secrets:
       OPENHD_SUBMODULE_TOKEN:
         required: true
-      CLOUDSMITH_API_KEY:
-        required: true
   workflow_dispatch:
     inputs:
-      publish_cloudsmith:
-        description: Publish assembled images to Cloudsmith
-        type: boolean
-        default: true
       target:
         type: string
         default: all
@@ -133,53 +124,3 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           retention-days: 30
-      - name: Publish images and preserve reusable bases
-        if: inputs.publish_cloudsmith
-        env:
-          REFRESH_CLOUDSMITH_BASE: ${{ steps.board-base.outputs.refresh_cloudsmith }}
-          CLOUDSMITH_API_KEY: ${{ secrets.CLOUDSMITH_API_KEY }}
-        run: |
-          set -euo pipefail
-          : "${CLOUDSMITH_API_KEY:?Cloudsmith publication credentials are required}"
-          pipx install cloudsmith-cli
-          version="$(date -u +'%Y-%m-%d-%H-%M-%S')"
-          mkdir publish
-          for artifact in deploy/*; do
-            name=$(basename "$artifact")
-            case "$name" in firmware.zip*) name="openhd-${TARGET_ID}-${name}" ;; esac
-            cp "$artifact" "publish/$name"
-            if [ "$(basename "$artifact")" = firmware.zip.sha256 ]; then
-              printf '%s  %s\n' "$(sha256sum deploy/firmware.zip | cut -d' ' -f1)" "${name%.sha256}" > "publish/$name"
-            fi
-          done
-          sed -i "s/  firmware.zip$/  openhd-${TARGET_ID}-firmware.zip/" "publish/openhd-${TARGET_ID}.sha256"
-          for artifact in publish/*; do
-            cloudsmith push raw --republish --name "$(basename "$artifact")" \
-              --version "$version" openhd/dev-release "$artifact"
-          done
-          # Replace missing or incompatible bases with the verified SDK artifact.
-          base_name="openhd-base-${TARGET_ID}"
-          if [ "$REFRESH_CLOUDSMITH_BASE" = true ]; then
-            mkdir base-publish
-          python3 - "$base_name" "$version" <<'PY'
-          import json, shutil, sys
-          from pathlib import Path
-          metadata = sys.argv[1] + '.json'
-          meta = json.loads((Path('base') / metadata).read_text())
-          meta['cloudsmith_version'] = sys.argv[2]
-          (Path('base-publish') / metadata).write_text(json.dumps(meta) + '\n')
-          for name in (meta['image'], meta.get('rootfs_seed')):
-              if name:
-                  shutil.copyfile(Path('base') / name, Path('base-publish') / name)
-          PY
-            if [ -f base/firmware.zip ]; then
-              cp base/firmware.zip "base-publish/${base_name}-firmware.zip"
-              (cd base-publish && sha256sum "${base_name}-firmware.zip" > "${base_name}-firmware.zip.sha256")
-            fi
-            for artifact in base-publish/*; do
-              [ "$(basename "$artifact")" != "${base_name}.json" ] || continue
-              cloudsmith push raw --republish --version "$version" openhd/dev-release "$artifact"
-            done
-            # Publish the discovery metadata last, once every base file is available.
-            cloudsmith push raw --republish --version "$version" openhd/dev-release "base-publish/${base_name}.json"
-          fi

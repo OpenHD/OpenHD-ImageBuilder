@@ -90,21 +90,3 @@ jobs:
           name: base-image-${{ inputs.target }}-${{ env.DT }}
           path: deploy/
           if-no-files-found: warn
-
-      - name: Install Cloudsmith CLI
-        run: pipx install cloudsmith-cli
-
-      - name: Publish Firmware to Cloudsmith
-        env:
-          CLOUDSMITH_API_KEY: ${{ secrets.CLOUDSMITH_API_KEY }}
-        run: |
-          : "${CLOUDSMITH_API_KEY:?CLOUDSMITH_API_KEY secret is required to publish}"
-          cloudsmith push raw --republish \
-            --name "openhd-${{ inputs.target }}-firmware" \
-            --version "$DT" \
-            openhd/dev-release "deploy/$ZIP_NAME"
-            
-          cloudsmith push raw --republish \
-            --name "openhd-${{ inputs.target }}-firmware-sha256" \
-            --version "$DT" \
-            openhd/dev-release "deploy/$ZIP_NAME.sha256"
