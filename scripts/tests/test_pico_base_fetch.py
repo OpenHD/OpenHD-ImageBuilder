@@ -25,6 +25,42 @@ class BaseFetchTests(unittest.TestCase):
         with patch.object(fetcher, 'api', side_effect=api):
             self.assertEqual(fetcher.select(target)['id'], 456)
 
+    def test_old_published_nand_base_is_replaced_by_the_current_sdk_artifact(self):
+        target = 'luckfox-pico-mini-nand'
+        name = 'openhd-base-' + target
+        current = 'a' * 40
+        disk = b'board-partitions'
+        seed = b'rootfs-seed'
+        legacy = dict(target=target, runtime_abi='armv7a-hardfloat-uclibc',
+                      image='firmware.zip', boot_medium='spi_nand', usb_role='host',
+                      usb_role_switching=True, application_slots=False,
+                      rootfs_seed='seed.tar.xz', sdk_commit='b' * 40,
+                      sha256=hashlib.sha256(disk).hexdigest(),
+                      rootfs_seed_sha256=hashlib.sha256(seed).hexdigest())
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)
+
+            def api(path):
+                if '/workflows/' in path:
+                    self.assertIn('head_sha=' + current, path)
+                    return {'workflow_runs': [{'id': 123}]}
+                return {'artifacts': [{'name': name, 'expired': False}]}
+
+            def run(command, **kwargs):
+                if command[:3] == ['gh', 'run', 'download']:
+                    self.assertEqual(command[3], '123')
+                    (output / (name + '.json')).write_text(json.dumps(dict(legacy, sdk_commit=current)))
+                    (output / legacy['image']).write_bytes(disk)
+                    (output / legacy['rootfs_seed']).write_bytes(seed)
+
+            with patch.object(fetcher, 'api', side_effect=api), \
+                    patch.object(fetcher.subprocess, 'run', side_effect=run), \
+                    patch.object(fetcher.urllib.request, 'urlopen', return_value=io.BytesIO(json.dumps(legacy).encode())), \
+                    patch.object(fetcher.urllib.request, 'urlretrieve') as published_download:
+                result = fetcher.fetch(target, output, sdk_commit=current)
+                self.assertEqual(result['sdk_commit'], current)
+                published_download.assert_not_called()
+
     def test_nand_seed_is_downloaded_and_verified(self):
         target = 'luckfox-pico-mini-nand'
         name = 'openhd-base-' + target

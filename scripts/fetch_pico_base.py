@@ -21,8 +21,11 @@ def api(path):
     return json.loads(subprocess.check_output(['gh', 'api', path]))
 
 
-def select(target):
-    runs = api(f'repos/{REPO}/actions/workflows/build.yml/runs?status=completed&branch=main&per_page=30')
+def select(target, sdk_commit=None):
+    query = 'status=completed&branch=main&per_page=30'
+    if sdk_commit:
+        query += '&head_sha=' + urllib.parse.quote(sdk_commit, safe='')
+    runs = api(f'repos/{REPO}/actions/workflows/build.yml/runs?{query}')
     name = 'openhd-base-' + target
     for run in runs['workflow_runs']:
         artifacts = api(f'repos/{REPO}/actions/runs/{run["id"]}/artifacts?name={name}')['artifacts']
@@ -43,7 +46,7 @@ class IncompatiblePublishedBase(ValueError):
     """A published base predates the required board capabilities."""
 
 
-def fetch(target, output, run=None, github_output=None):
+def fetch(target, output, run=None, github_output=None, sdk_commit=None):
     output.mkdir(parents=True, exist_ok=True)
     # Published bases remain available after GitHub's temporary artifacts expire.
     name = 'openhd-base-' + target
@@ -53,6 +56,8 @@ def fetch(target, output, run=None, github_output=None):
             manifest = json.load(response)
         if manifest['target'] != target or manifest['runtime_abi'] != 'armv7a-hardfloat-uclibc':
             raise ValueError('Wrong published Pico base')
+        if sdk_commit and manifest.get('sdk_commit') != sdk_commit:
+            raise IncompatiblePublishedBase('Published NAND base is from a different SDK revision')
         if manifest.get('usb_role') != 'host' or manifest.get('usb_role_switching') is not True:
             raise IncompatiblePublishedBase('Published Pico base predates selectable USB host/Ethernet support')
         if Path(manifest['image']).name != manifest['image']:
@@ -77,7 +82,7 @@ def fetch(target, output, run=None, github_output=None):
         if isinstance(error, urllib.error.HTTPError) and error.code != 404:
             raise
         if run is None:
-            run = select(target)['id']
+            run = (select(target, sdk_commit) if sdk_commit else select(target))['id']
         from_artifact = True
         subprocess.run(['gh', 'run', 'download', str(run), '--repo', REPO,
                         '--name', name, '--dir', str(output)], check=True)
@@ -95,6 +100,8 @@ def fetch(target, output, run=None, github_output=None):
             subprocess.run(['sha256sum', '-c', 'firmware.zip.sha256'], cwd=output, check=True)
     if manifest['target'] != target or manifest['runtime_abi'] != 'armv7a-hardfloat-uclibc':
         raise ValueError('Base target or ABI mismatch')
+    if sdk_commit and manifest.get('sdk_commit') != sdk_commit:
+        raise ValueError(f'Pico NAND base does not match SDK revision {sdk_commit}')
     if manifest.get('usb_role') != 'host':
         raise ValueError('Selected Pico base lacks USB host support; rebuild SDK board bases')
     if manifest.get('usb_role_switching') is not True:
@@ -123,6 +130,7 @@ if __name__ == '__main__':
     p.add_argument('--target', required=True)
     p.add_argument('--output', type=Path, required=True)
     p.add_argument('--run', type=int)
+    p.add_argument('--sdk-commit')
     p.add_argument('--github-output', type=Path)
     a = p.parse_args()
-    fetch(a.target, a.output, a.run, a.github_output)
+    fetch(a.target, a.output, a.run, a.github_output, a.sdk_commit)
