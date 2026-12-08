@@ -3,6 +3,7 @@ set -euo pipefail
 
 target="${1:?Pico target is required}"
 base="${2:?Verified base directory is required}"
+needs_upload="${3:-true}"
 : "${AWS_ACCESS_KEY_ID:?OpenHD Spaces access key is required}"
 : "${AWS_SECRET_ACCESS_KEY:?OpenHD Spaces secret key is required}"
 
@@ -34,38 +35,52 @@ prefix="s3://openhd-images/${object_prefix%/}"
 upload() {
     aws --endpoint-url "$endpoint" s3 cp --only-show-errors --acl public-read "$1" "$2"
 }
-for file in "${fields[@]:1}"; do
-    upload "$base/$file" "$prefix/$commit/$file"
-done
-if [[ -f "$base/firmware.zip.sha256" ]]; then
-    upload "$base/firmware.zip" "$prefix/$commit/$name-firmware.zip"
-    upload "$base/firmware.zip.sha256" "$prefix/$commit/$name-firmware.zip.sha256"
+if [[ "$needs_upload" == true ]]; then
+    for file in "${fields[@]:1}"; do
+        upload "$base/$file" "$prefix/$commit/$file"
+    done
+    if [[ -f "$base/firmware.zip.sha256" ]]; then
+        upload "$base/firmware.zip" "$prefix/$commit/$name-firmware.zip"
+        upload "$base/firmware.zip.sha256" "$prefix/$commit/$name-firmware.zip.sha256"
+    fi
+    # Publish the discovery manifest only after the revision's files are present.
+    upload "$manifest" "$prefix/$name.json"
 fi
-# Publish the discovery manifest only after the revision's files are present.
-upload "$manifest" "$prefix/$name.json"
 curl -fsS --retry 5 --retry-all-errors "$bucket/$name.json" |
     cmp "$manifest" -
 
-# Only SDK-revision directories inside this target belong to this publisher.
-# Keep the stable manifest and unrelated bucket objects outside this cleanup.
-revisions=$(aws --endpoint-url "$endpoint" s3api list-objects-v2 \
-    --bucket openhd-images --prefix "$object_prefix" --delimiter / \
-    --query 'CommonPrefixes[].Prefix' --output json)
-old_revisions=$(python3 - "$object_prefix" "$commit" "$revisions" <<'PY'
+# Spaces keeps hidden object versions. Remove those explicitly as well as
+# older revisions, once the new manifest is publicly readable.
+versions=$(aws --endpoint-url "$endpoint" s3api list-object-versions \
+    --bucket openhd-images --prefix "$object_prefix" --output json)
+old_versions=$(python3 - "$object_prefix" "$commit" "$name.json" "$versions" <<'PY'
 import json
 import re
 import sys
 
-prefix, current, data = sys.argv[1:]
-for key in json.loads(data) or []:
-    if key.startswith(prefix):
-        revision = key[len(prefix):].removesuffix('/')
-        if re.fullmatch(r'[0-9a-f]{40}', revision) and revision != current:
-            print(revision)
+prefix, current, manifest, data = sys.argv[1:]
+inventory = json.loads(data)
+for group in ('Versions', 'DeleteMarkers'):
+    for item in inventory.get(group, []):
+        key = item['Key']
+        if not key.startswith(prefix):
+            continue
+        relative = key[len(prefix):]
+        if relative == manifest:
+            keep = item['IsLatest'] and group == 'Versions'
+        else:
+            match = re.fullmatch(r'([0-9a-f]{40})/[^/]+', relative)
+            if not match:
+                continue
+            keep = match[1] == current and item['IsLatest'] and group == 'Versions'
+        if not keep:
+            print(key, item['VersionId'], sep='\t')
 PY
 )
-if [[ -n "$old_revisions" ]]; then
-    while IFS= read -r revision; do
-        aws --endpoint-url "$endpoint" s3 rm --only-show-errors --recursive "$prefix/$revision/"
-    done <<< "$old_revisions"
+if [[ -n "$old_versions" ]]; then
+    while IFS=$'\t' read -r key version; do
+        aws --endpoint-url "$endpoint" s3api delete-object \
+            --bucket openhd-images --key "$key" --version-id "$version" >/dev/null
+    done <<< "$old_versions"
 fi
+printf 'Verified retention for %s at SDK %s\n' "$target" "$commit"

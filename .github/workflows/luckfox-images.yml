@@ -131,12 +131,13 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           retention-days: 30
-      - name: Save verified board base to OpenHD Spaces
-        if: github.ref == 'refs/heads/dev-release' && steps.board-base.outputs.publish_base == 'true'
+      - name: Keep the verified board base in OpenHD Spaces
+        if: github.ref == 'refs/heads/dev-release'
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.DIGITALOCEAN_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.DIGITALOCEAN_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: us-east-1
           AWS_RETRY_MODE: standard
           AWS_MAX_ATTEMPTS: '5'
-        run: bash scripts/publish_pico_base.sh "$TARGET_ID" base
+          UPLOAD_BASE: ${{ steps.board-base.outputs.publish_base }}
+        run: bash scripts/publish_pico_base.sh "$TARGET_ID" base "$UPLOAD_BASE"

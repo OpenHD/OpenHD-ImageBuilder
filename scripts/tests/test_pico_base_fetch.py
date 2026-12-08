@@ -47,13 +47,20 @@ class BaseFetchTests(unittest.TestCase):
             manifest = root / f'openhd-base-{target}.json'
             manifest.write_text(json.dumps(dict(target=target, sdk_commit=current, image='disk.img.xz')))
             revisions = root / 'revisions.json'
-            revisions.write_text(json.dumps([
-                prefix + current + '/', prefix + previous + '/', prefix + 'manual/',
-                'BaseImages/Pico/luckfox-pico-mini/' + previous + '/',
-            ]))
+            def version(key, identifier, latest=True):
+                return dict(Key=key, VersionId=identifier, IsLatest=latest)
+            revisions.write_text(json.dumps(dict(Versions=[
+                version(prefix + current + '/disk.img.xz', 'current'),
+                version(prefix + current + '/disk.img.xz', 'old-current', False),
+                version(prefix + previous + '/disk.img.xz', 'previous'),
+                version(prefix + manifest.name, 'live-manifest'),
+                version(prefix + manifest.name, 'old-manifest', False),
+                version(prefix + 'manual/disk.img.xz', 'manual'),
+                version('BaseImages/Pico/luckfox-pico-mini/' + previous + '/disk.img.xz', 'other'),
+            ], DeleteMarkers=[version(prefix + previous + '/disk.img.xz', 'old-marker')])))
             calls = root / 'calls'
             for command, body in {
-                'aws': 'printf "%s\n" "$*" >> "$CALLS"\nif [[ "$*" == *list-objects-v2* ]]; then cat "$REVISIONS"; fi\n',
+                'aws': 'printf "%s\n" "$*" >> "$CALLS"\nif [[ "$*" == *list-object-versions* ]]; then cat "$REVISIONS"; fi\n',
                 'curl': 'if [[ "$FAIL_READ" == 1 ]]; then exit 1; fi\ncat "$MANIFEST"\n',
             }.items():
                 tool = root / command
@@ -65,14 +72,14 @@ class BaseFetchTests(unittest.TestCase):
                        CALLS=str(calls), REVISIONS=str(revisions), MANIFEST=str(manifest), FAIL_READ='1')
             rejected = subprocess.run(['bash', str(script), target, tmp], env=env)
             self.assertNotEqual(rejected.returncode, 0)
-            self.assertNotIn('s3 rm', calls.read_text())
+            self.assertNotIn('delete-object', calls.read_text())
 
             calls.write_text('')
             env['FAIL_READ'] = '0'
             subprocess.run(['bash', str(script), target, tmp], env=env, check=True)
-            removes = [command for command in calls.read_text().splitlines() if 's3 rm' in command]
-            self.assertEqual(len(removes), 1)
-            self.assertTrue(removes[0].endswith(prefix + previous + '/'))
+            removes = [command.rsplit(' ', 1)[-1] for command in calls.read_text().splitlines()
+                       if 'delete-object' in command]
+            self.assertEqual(removes, ['old-current', 'previous', 'old-manifest', 'old-marker'])
 
     def test_select_specific_nand_base_from_manual_sdk_build(self):
         target = 'luckfox-pico-pro-max-nand'
