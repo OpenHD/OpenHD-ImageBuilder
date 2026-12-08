@@ -117,7 +117,7 @@ def assemble(base, applications, sdk, target, output):
         config = root / 'usr/local/share/OpenHD/SysUtils/config.json'
         config.parent.mkdir(parents=True, exist_ok=True)
         config.write_text(json.dumps(dict(platform_type=25, platform_name='RV110X', run_mode='air',
-            camera_type=140, firstboot=False,
+            firstboot=False,
             init_system='init.d', shell='busybox', wifi_enable_autodetect=True,
             disable_ethernet_link=True, air_unit_ip='192.168.3.1',
             ground_unit_ip='192.168.3.2'), indent=2) + '\n')
