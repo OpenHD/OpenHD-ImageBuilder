@@ -65,7 +65,7 @@ unpack() {
 }
 
 build_url=''
-[ -z "${GITHUB_RUN_ID:-}" ] || build_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+[ -z "${GITHUB_RUN_ID:-}" ] || [ -z "${GITHUB_REPOSITORY:-}" ] || build_url="${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY:-unknown}/actions/runs/$GITHUB_RUN_ID"
 answer=$(api '' "$(jq -n --arg v "$version" --arg c "$channel" --arg s "${GITHUB_SHA:-}" --arg b "$build_url" --arg build "$build" --arg branch "$branch" \
   '{version:$v, channel:$c, commit:$s} + (if $b == "" then {} else {buildUrl:$b} end)
    + (if $build == "" then {} else {build:$build} end) + (if $branch == "" then {} else {branch:$branch} end)')") || { echo "$answer" >&2; exit 1; }
