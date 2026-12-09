@@ -140,7 +140,6 @@ jobs:
     name: openhd-hardware-x21
     if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'openhd-hardware' || inputs.target == 'x21-update'
     runs-on: ubuntu-24.04
-    env:
     steps:
       - uses: actions/checkout@v7
 
