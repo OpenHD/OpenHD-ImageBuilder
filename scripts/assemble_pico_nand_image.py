@@ -127,9 +127,11 @@ def assemble(base, applications, sdk, target, output):
         role_source = sdk / 'sysdrv/tools/board/android-tools/openhd-pico-usb-role'
         role_destination = root / 'usr/sbin/openhd-pico-usb-role'
         role_destination.write_bytes(role_source.read_bytes()); role_destination.chmod(0o755)
-        network_source = sdk / 'project/cfg/BoardConfig_IPC/overlay/overlay-luckfox-buildroot-init/etc/init.d/S99usb0config'
-        network_destination = root / 'etc/init.d/S99usb0config'
-        network_destination.write_bytes(network_source.read_bytes()); network_destination.chmod(0o755)
+        network_overlay = sdk / 'project/cfg/BoardConfig_IPC/overlay/overlay-luckfox-buildroot-init/etc/init.d'
+        for name in ('S39ethernet-mac', 'S50sshd', 'S99usb0config'):
+            destination = root / 'etc/init.d' / name
+            shutil.copyfile(network_overlay / name, destination)
+            destination.chmod(0o755)
         checked = verify_runtime(root)
         nand.check_root(root, applications=True)
         recorded = dict(schema=1, target=target, source_commits=dict(sdk=meta['sdk_commit'], **app['source_commits']),
@@ -137,6 +139,7 @@ def assemble(base, applications, sdk, target, output):
             video_backend='native-pico-mpi', gstreamer=False, devourer=True, webui=False,
             usb_role='host', usb_role_switching=True, provisioning='ubi-static-rootfs-v1',
             application_slots=False, config_mount='userdata-bind-v1', usb_ethernet_ip='192.168.3.1', usb_host_ip='192.168.3.2',
+            ethernet_mac='persistent',
             runtime_elf_files_checked=checked, nand_capacity=profile['capacity'],
             nand_partition_bytes=sum(size for _, size in nand.PARTITIONS.values()),
             runtime_files={name: nand.digest(root / name) for name in app['files']})
