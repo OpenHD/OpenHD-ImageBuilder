@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Sets the version written into the image and the name of its files. Run in the "Prepare" step of each image job.
+#   testing: exactly the version Igor asked for (e.g. 3.0.0): what testers check is what gets released
+#   nightly: the version with -dev.<run number>, so dev images never look like a release
+set -euo pipefail
+: "${IMAGE_RELEASE:?}"
+channel="${IGOR_CHANNEL:-nightly}"
+case "$channel" in
+  testing) version="$IMAGE_RELEASE" ;;
+  nightly) version="${IMAGE_RELEASE}-dev.${GITHUB_RUN_NUMBER:-0}" ;;
+  *) echo "Unknown channel $channel" >&2; exit 1 ;;
+esac
+[[ $version =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo "Bad version $version" >&2; exit 1; }
+printf 'OpenHD-%s\n' "$version" > last.release
+{
+  echo "IGOR_VERSION=$version"
+  echo "DT=${version}-$(date -u +'%Y-%m-%d-%H-%M-%S')"
+} >> "${GITHUB_ENV:-/dev/stdout}"
+echo "Image version: OpenHD-$version ($channel)"
