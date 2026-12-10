@@ -45,6 +45,12 @@ while [ $# -gt 0 ]; do
   esac
 done
 : "${IGOR_URL:?}" "${IGOR_TOKEN:?}"
+# The token only goes out encrypted; plain http only to this computer (local tests)
+case "$IGOR_URL" in
+  https://*|http://localhost|http://localhost[:/]*|http://127.0.0.1|http://127.0.0.1[:/]*) ;;
+  http://*.localhost|http://*.localhost[:/]*) ;;
+  *) echo "IGOR_URL must be an https address: $IGOR_URL" >&2; exit 1 ;;
+esac
 [ -n "$channel" ] && [ -n "$version" ] || usage
 for d in "${devices[@]}"; do [ -n "$d" ] || [ -n "$category" ] || usage; done
 for f in "${files[@]}"; do [ -f "$f" ] || { echo "Not a file: $f" >&2; exit 1; }; done
