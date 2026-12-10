@@ -65,7 +65,14 @@ jobs:
     ### ONLY THIS RELEVANT FOR BUILDING ###
     - uses: actions/checkout@v7
     - name: Setup env
+      env:
+        REQUESTED_VERSION: ${{ inputs.version }}
       run: |
+        # A release candidate needs the version Igor asked for, never the default
+        if [[ "$IGOR_CHANNEL" == testing && -z "$REQUESTED_VERSION" ]]; then
+          echo "::error::channel testing needs an explicit version"
+          exit 1
+        fi
         echo "BRANCH=${GITHUB_REF##*/}" >> $GITHUB_ENV
         # Version and channel for Igor; also sets DT
         bash scripts/prepare_release.sh
@@ -155,7 +162,8 @@ jobs:
 
     # After the artifact: Igor is optional, a failure there must not cost the build
     - name: Publish to Igor
-      if: github.event_name == 'push' || !inputs.build_only
+      # Only release branches get the Igor token, whatever ref a dispatch names
+      if: (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/release/')) && (github.event_name == 'push' || !inputs.build_only)
       continue-on-error: true
       env:
         IGOR_TOKEN: ${{ secrets.IGOR_TOKEN }}
