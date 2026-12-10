@@ -1,12 +1,45 @@
 name: Image build on event
+run-name: OpenHD ${{ inputs.version || github.ref_name }}${{ inputs.igor_request && format(' igor {0}', inputs.igor_request) || '' }}
 
 on:
+  # Igor starts builds of the stable line here (and of older lines on their release/* branch)
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version written into the images, e.g. 2.6.5 (Igor fills it in)
+        required: false
+        type: string
+      channel:
+        description: "nightly: dev build, testing: release candidate with exactly this version"
+        required: false
+        type: choice
+        default: nightly
+        options:
+          - nightly
+          - testing
+      build_only:
+        description: Build the images without sending them to Igor
+        required: false
+        type: boolean
+        default: false
+      igor_request:
+        description: Set by Igor to find this run again
+        required: false
+        type: string
   push:
    branches:
       - "2.6-evo"
       - "dev-release"
       - "master"
       - "rock5"
+      # Fixes of a line that is no longer the stable one
+      - "release/**"
+
+env:
+  # The next fix of the stable line; dev builds are called <this>-dev.<run>, so they never look like a release
+  IMAGE_RELEASE: ${{ inputs.version || '2.6.5' }}
+  IGOR_CHANNEL: ${{ inputs.channel || 'nightly' }}
+  IGOR_URL: ${{ vars.IGOR_URL || 'https://igor.openhdfpv.org' }}
 
 jobs:
   build:
@@ -29,15 +62,14 @@ jobs:
         remove-codeql: 'true'
         remove-docker-images: 'true'
         overprovision-lvm: 'true'
-    - name: Setup env
-      run: |
-
-        echo "DT=$(date -d '+1 hour' +'%m-%d-%Y-%H-%M-%S')" >> $GITHUB_ENV
-        echo "BRANCH=${GITHUB_REF##*/}" >> $GITHUB_ENV
-        echo "$GITHUB_ENV"
-       
     ### ONLY THIS RELEVANT FOR BUILDING ###
     - uses: actions/checkout@v7
+    - name: Setup env
+      run: |
+        echo "BRANCH=${GITHUB_REF##*/}" >> $GITHUB_ENV
+        # Version and channel for Igor; also sets DT
+        bash scripts/prepare_release.sh
+
     - name: check for dev-release
       if: ${{ env.BRANCH == 'dev-release' || env.BRANCH == 'add-ramdisk' }}
       run: | 
@@ -75,7 +107,7 @@ jobs:
       run: |
         touch additionalFiles/issue-new.txt
         
-        echo "OpenHD-image-${{ matrix.TARGET }}-${{ matrix.DISTRO }}-${GITHUB_REF##*/}-${{ env.DT }}" > additionalFiles/issue-new.txt
+        echo "OpenHD-image-${{ matrix.TARGET }}-${IGOR_VERSION}-${GITHUB_REF##*/}-${{ env.DT }}" > additionalFiles/issue-new.txt
         sudo ./build.sh ${{ matrix.TARGET }}
     # - name: debug
     #   run: |
@@ -108,6 +140,23 @@ jobs:
         
     ########################################
 
+
+    - name: Publish to Igor
+      if: github.event_name == 'push' || !inputs.build_only
+      env:
+        IGOR_TOKEN: ${{ secrets.IGOR_TOKEN }}
+      run: |
+        set -euo pipefail
+        case "${{ matrix.TARGET }}" in
+          pi-bullseye) device=raspberry-pi-2-4 ;; x86-minimal|x86-noble) device=x86 ;;
+          radxa-cm3) device=rock-cm3 ;; radxa-zero3w) device=zero3w ;; *) device="${{ matrix.TARGET }}" ;;
+        esac
+        # Compressed next to it: the artifact below keeps the image as it is
+        image=$(ls OpenHD-image-${{ matrix.TARGET }}-*.img)
+        mkdir -p igor
+        sudo xz -T0 -6 -k -c "$image" > "igor/${image##*/}.xz"
+        bash scripts/publish_igor.sh "$device" image "igor/${image##*/}.xz"
+        rm -rf igor
 
     - name: Compose release filename
       # https://stackoverflow.com/questions/58033366/how-to-get-current-branch-within-github-actions
