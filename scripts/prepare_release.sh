@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Sets the version written into the image and the name of its files. Run in the "Prepare" step of each image job.
-#   testing: exactly the version Igor asked for (e.g. 3.0.0): what testers check is what gets released
+#   testing: exactly the version Igor asked for (a stage such as 3.0.0-rc1)
+#   release: exactly the final version (3.0.0), rebuilt with the packages of the last release candidate
 #   nightly: the version with -dev.<run number>, so dev images never look like a release
 set -euo pipefail
 : "${IMAGE_RELEASE:?}"
 channel="${IGOR_CHANNEL:-nightly}"
 case "$channel" in
-  testing) version="$IMAGE_RELEASE" ;;
+  testing|release) version="$IMAGE_RELEASE" ;;
   nightly) version="${IMAGE_RELEASE}-dev.${GITHUB_RUN_NUMBER:-0}" ;;
   *) echo "Unknown channel $channel" >&2; exit 1 ;;
 esac

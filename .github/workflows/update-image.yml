@@ -41,13 +41,14 @@ on:
         required: false
         type: string
       channel:
-        description: "nightly: dev build, testing: release candidate with exactly this version"
+        description: "nightly: dev build; testing: a beta or release candidate; release: the final version (exact version for both)"
         required: false
         type: choice
         default: nightly
         options:
           - nightly
           - testing
+          - release
       igor_request:
         description: Set by Igor to find this run again
         required: false
