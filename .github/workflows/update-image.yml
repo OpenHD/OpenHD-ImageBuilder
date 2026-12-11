@@ -52,6 +52,10 @@ on:
         description: Set by Igor to find this run again
         required: false
         type: string
+      components:
+        description: 'Package list to rebuild from (image-manifest.json of a run, Igor fills it in); empty = newest packages'
+        required: false
+        type: string
   push:
     branches:
       - dev-release
@@ -68,6 +72,7 @@ env:
   IMAGE_RELEASE: ${{ inputs.version || '3.0-albatros-beta4' }}
   IGOR_CHANNEL: ${{ inputs.channel || 'nightly' }}
   IGOR_URL: ${{ vars.IGOR_URL || 'https://igor.openhdfpv.org' }}
+  IMAGE_COMPONENTS: ${{ inputs.components }}
   BRANCH: dev-release
   X21_COMPONENT_BASE_URL: https://dl.cloudsmith.io/public/openhd/dev-release/raw/files
 
@@ -113,6 +118,7 @@ jobs:
         run: |
           bash scripts/prepare_release.sh
           touch additionalFiles/dev-build
+          python3 scripts/component_pins.py write --target "${{ matrix.target }}"
       - name: Free runner disk space
         run: |
           # The Android SDK and language toolchains occupy most of a hosted
@@ -145,6 +151,13 @@ jobs:
           name: openhd-image-${{ matrix.target }}-${{ env.DT }}
           path: deploy/*.img
           if-no-files-found: error
+      - name: Upload the package list of the image
+        uses: actions/upload-artifact@v7
+        with:
+          name: image-packages-${{ matrix.target }}
+          path: deploy/image-packages.txt
+          if-no-files-found: error
+          retention-days: 90
       - name: Stage image on FleetControl
         if: github.event_name == 'push' || (!inputs.build_only && (inputs.target == 'all' || inputs.target == 'supported'))
         env:
@@ -327,6 +340,7 @@ jobs:
         run: |
           bash scripts/prepare_release.sh
           touch additionalFiles/dev-build
+          python3 scripts/component_pins.py write --target x20
           sudo apt-get update
           sudo apt-get install -y qemu-user-static
           sudo ./install_dep.sh
@@ -343,6 +357,13 @@ jobs:
           name: openhd-image-x20-${{ env.DT }}
           path: deploy/*.img
           if-no-files-found: error
+      - name: Upload the package list of the image
+        uses: actions/upload-artifact@v7
+        with:
+          name: image-packages-x20
+          path: deploy/image-packages.txt
+          if-no-files-found: error
+          retention-days: 90
       - name: Publish to Igor
         if: github.event_name == 'push' || !inputs.build_only
         env:
@@ -490,6 +511,7 @@ jobs:
         run: |
           bash scripts/prepare_release.sh
           touch additionalFiles/dev-build
+          python3 scripts/component_pins.py write --target "${{ matrix.target }}"
       - name: Free runner disk space
         run: |
           # The Android SDK and language toolchains occupy most of a hosted
@@ -521,6 +543,13 @@ jobs:
           name: openhd-image-${{ matrix.target }}-${{ env.DT }}
           path: deploy/*.img
           if-no-files-found: error
+      - name: Upload the package list of the image
+        uses: actions/upload-artifact@v7
+        with:
+          name: image-packages-${{ matrix.target }}
+          path: deploy/image-packages.txt
+          if-no-files-found: error
+          retention-days: 90
       - name: Publish Zero 3W to the ImageWriter development catalog
         if: matrix.target == 'radxa-zero3w' && !inputs.build_only
         env:
@@ -624,12 +653,35 @@ jobs:
             --data '{"platforms":["pi-bullseye"]}' \
             "https://openhd.tech/api/internal/dev-images/${GITHUB_RUN_ID}/promote"
 
-
-
-
-
-
-
-
-
-
+  # =========================================================================
+  # Run manifest: exact OpenHD packages of every apt-built image. Igor keeps it
+  # and passes it back as `components` to cut a release stage from this run.
+  # Images built otherwise (x86, X21, Luckfox, ORQA, Pi 5) are not listed yet.
+  # =========================================================================
+  image-manifest:
+    name: image-manifest
+    needs: [supported-images, openhd-hardware-x20, full-images]
+    if: always() && !cancelled()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Download the package lists
+        uses: actions/download-artifact@v8
+        with:
+          pattern: image-packages-*
+          path: image-packages
+      - name: Release version of this run
+        run: bash scripts/prepare_release.sh
+      - name: Write image-manifest.json
+        env:
+          PINNED_FROM: ${{ inputs.components && 'components input' || '' }}
+        run: |
+          set -euo pipefail
+          mkdir -p image-packages
+          python3 scripts/component_pins.py collect --dir image-packages --output image-manifest.json
+          cat image-manifest.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: image-manifest
+          path: image-manifest.json
+          retention-days: 90

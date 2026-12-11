@@ -446,6 +446,9 @@ if [ -f "${PREV_WORK_DIR}/IMAGE.img" ]; then
     df -h
     ls -l --block-size=M ${PREV_WORK_DIR}/*.img
     mv ${PREV_WORK_DIR}/*.img ${DEPLOY_DIR}
+    if [ -e "${WORK_DIR}/image-packages.txt" ]; then
+        cp "${WORK_DIR}/image-packages.txt" "${DEPLOY_DIR}/image-packages.txt"
+    fi
     rm -Rf ${PREV_WORK_DIR}
     cd ${DEPLOY_DIR}
     df -h

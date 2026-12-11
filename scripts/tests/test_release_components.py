@@ -101,5 +101,55 @@ apt-get() { printf 'INSTALL %s\n' "$*"; exit 77; }
                         self.assertIn("openhd-sys-utils=1:4.2.10", result.stdout)
 
 
+class PinnedComponentTests(unittest.TestCase):
+    """A release stage installs exactly the package list of the run it was cut from."""
+    setup = r"""
+apt-cache() {
+  printf '%s | 9.0 | https://dl.cloudsmith.io/public/openhd/release/deb/debian bullseye/main arm64 Packages\n' "$2"
+  printf '%s | 2.0 | https://dl.cloudsmith.io/public/openhd/dev-release/deb/debian bullseye/main arm64 Packages\n' "$2"
+  printf '%s | 1.5 | https://dl.cloudsmith.io/public/openhd/dev-release/deb/debian bullseye/main arm64 Packages\n' "$2"
+}
+dpkg() { [[ "$2" == 2.0 ]]; }
+dpkg-query() { [[ "$*" == *openhd-linux-pi* ]] && echo "install ok installed"; return 0; }
+apt-mark() { :; }
+apt-get() { printf 'INSTALL %s\n' "$*"; exit 77; }
+export OPENHD_COMPONENT_CHANNEL=dev-release OS=raspbian
+"""
+
+    def run_with_pins(self, pins):
+        with tempfile.TemporaryDirectory() as fixture:
+            Path(fixture, "component-pins.txt").write_text(pins)
+            script = (ROOT / "additionalFiles/install-current-components.sh").read_text()
+            script = script.replace("/opt/additionalFiles", fixture)
+            return subprocess.run(["bash"], input=self.setup + script, text=True, capture_output=True)
+
+    def test_pins_win_over_newest_and_reset_installed_extras(self):
+        result = self.run_with_pins("openhd=1.5\nopenhd-sys-utils=1.5\nopen-hd-web-ui=1.5\nqopenhd=1.5\n"
+                                    "openhd-linux-pi=1.5\ngst-openhd-plugins=1.5\n")
+        self.assertEqual(result.returncode, 77, result.stderr)
+        install = [line for line in result.stdout.splitlines() if line.startswith("INSTALL")][0]
+        for spec in ("openhd=1.5", "openhd-sys-utils=1.5", "open-hd-web-ui=1.5", "qopenhd=1.5", "openhd-linux-pi=1.5"):
+            self.assertIn(spec, install)
+        self.assertNotIn("=2.0", install)
+        # Not installed in this image: left alone
+        self.assertNotIn("gst-openhd-plugins", install)
+
+    def test_missing_pin_fails_before_install(self):
+        result = self.run_with_pins("openhd=1.5\nopenhd-sys-utils=1.5\nopen-hd-web-ui=1.5\n")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("No pin for qopenhd", result.stderr)
+        self.assertNotIn("INSTALL", result.stdout)
+
+    def test_pinned_version_gone_from_feeds_fails(self):
+        result = self.run_with_pins("openhd=1.4\nopenhd-sys-utils=1.5\nopen-hd-web-ui=1.5\nqopenhd=1.5\n")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("openhd=1.4 is no longer in any OpenHD feed", result.stderr)
+
+    def test_bad_pin_line_fails(self):
+        result = self.run_with_pins("openhd=1.5; rm -rf /\n")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Bad pin", result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

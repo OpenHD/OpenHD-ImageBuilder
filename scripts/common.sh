@@ -186,6 +186,14 @@ on_chroot() {
     install -m 0644 "${BASE_DIR}/additionalFiles/install-rockchip-iq-files.sh" \
         "${MNT_DIR}/opt/additionalFiles/install-rockchip-iq-files.sh"
     install -m 0644 "${BASE_DIR}/last.release" "${MNT_DIR}/opt/additionalFiles/image-release"
+    # Pinned package list of a release stage (scripts/component_pins.py); without
+    # it the newest packages of the channel are installed.
+    if [[ -f "${BASE_DIR}/additionalFiles/component-pins.txt" ]]; then
+        install -m 0644 "${BASE_DIR}/additionalFiles/component-pins.txt" \
+            "${MNT_DIR}/opt/additionalFiles/component-pins.txt"
+    else
+        rm -f "${MNT_DIR}/opt/additionalFiles/component-pins.txt"
+    fi
     # Retire source pins carried over from older base images. Package selection
     # uses the newest indexed version in the selected OpenHD channel.
     rm -f "${MNT_DIR}/opt/additionalFiles/release-components.json" \

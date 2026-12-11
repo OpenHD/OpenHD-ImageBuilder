@@ -3,6 +3,10 @@
 pushd ${STAGE_WORK_DIR}
 
 mv ${STAGE_WORK_DIR}/mnt/openhd_version.txt ${WORK_DIR}/openhd_version.txt
+# Exact OpenHD package list of this image, for the run manifest
+if [ -e "${STAGE_WORK_DIR}/mnt/openhd_image_packages.txt" ]; then
+    mv "${STAGE_WORK_DIR}/mnt/openhd_image_packages.txt" "${WORK_DIR}/image-packages.txt"
+fi
 
 
 MNT_DIR="${STAGE_WORK_DIR}/mnt"
