@@ -15,6 +15,10 @@ if [[ $channel != nightly && -z ${IMAGE_COMPONENTS:-} ]]; then
   echo "::warning::$channel build without components: the images get the newest packages, not those of a tested run"
 fi
 [[ $version =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo "Bad version $version" >&2; exit 1; }
+# OpenHD reports the release to QOpenHD as a read-only setting of at most 15 characters
+if (( ${#version} > 15 )); then
+  echo "::warning::Version $version is longer than 15 characters; OpenHD shows it cut to ${version:0:15}"
+fi
 printf 'OpenHD-%s\n' "$version" > last.release
 {
   echo "IGOR_VERSION=$version"

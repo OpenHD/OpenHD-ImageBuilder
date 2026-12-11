@@ -70,7 +70,8 @@ permissions:
   actions: read
 
 env:
-  IMAGE_RELEASE: ${{ inputs.version || '3.0-albatros-beta4' }}
+  # The release being worked on; pushes build 3.0.0-dev.<run>, Igor sets stages (3.0.0-rc1)
+  IMAGE_RELEASE: ${{ inputs.version || '3.0.0' }}
   IGOR_CHANNEL: ${{ inputs.channel || 'nightly' }}
   IGOR_URL: ${{ vars.IGOR_URL || 'https://igor.openhdfpv.org' }}
   IMAGE_COMPONENTS: ${{ inputs.components }}
