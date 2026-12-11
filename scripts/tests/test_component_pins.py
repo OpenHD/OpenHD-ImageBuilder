@@ -18,8 +18,8 @@ class ComponentPinsTests(unittest.TestCase):
             tmp = Path(tmp)
             for target, lines in (("pi-bullseye", "qopenhd=3.0-alpha-202612111200-ab\nopenhd=3.0-beta4-1\n\n"),
                                   ("x20", "openhd-x20=1:4.2.366\n")):
-                (tmp / "lists" / f"image-packages-{target}").mkdir(parents=True)
-                (tmp / "lists" / f"image-packages-{target}" / "image-packages.txt").write_text(lines)
+                (tmp / "lists").mkdir(exist_ok=True)
+                (tmp / "lists" / f"{target}.txt").write_text(lines)
             with mock.patch.dict(os.environ, {"IGOR_VERSION": "3.0.0-dev.12", "GITHUB_RUN_ID": "42", "GITHUB_SHA": "abc"}):
                 manifest = component_pins.collect(tmp / "lists", tmp / "image-manifest.json")
             self.assertEqual(manifest["images"]["pi-bullseye"],

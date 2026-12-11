@@ -118,14 +118,11 @@ cp "$manifest" /boot/openhd/image-components.txt
 # the package list a release stage is pinned to. The builder copies it out of
 # the image (stages/03-Preconfiguration/99-run.sh).
 packages_list=/usr/share/openhd/image-packages.txt
-shopt -s nullglob
-feed_lists=(/var/lib/apt/lists/*_public_openhd_*_Packages)
-shopt -u nullglob
-{
-  if (( ${#feed_lists[@]} )); then
-    awk '/^Package: /{p=$2} /^Version: /{print p "=" $2}' "${feed_lists[@]}" | sort -u
-  fi
-} > /tmp/openhd-feed-packages.txt
+# Index files may be compressed (lz4, gz, …): apt finds and unpacks them.
+apt-get indextargets --format '$(FILENAME)' 'Identifier: Packages' | { grep '_public_openhd_' || true; } |
+  while IFS= read -r index; do /usr/lib/apt/apt-helper cat-file "$index"; done |
+  awk '/^Package: /{p=$2} /^Version: /{print p "=" $2}' | sort -u > /tmp/openhd-feed-packages.txt
+[[ -s /tmp/openhd-feed-packages.txt ]] || { echo "No OpenHD feed index found" >&2; exit 1; }
 dpkg-query -W -f='${db:Status-Abbrev}${Package}=${Version}\n' | awk '/^ii /{print substr($0, 4)}' | sort -u |
   comm -12 - /tmp/openhd-feed-packages.txt > "$packages_list"
 rm -f /tmp/openhd-feed-packages.txt

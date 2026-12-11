@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run manifest of an image build, and the package pins a release stage is built from.
 
-collect: joins the image-packages.txt of every image job into image-manifest.json
+collect: joins the package lists (<target>.txt) of every image job into image-manifest.json
          ({"schema": 1, ..., "images": {"<target>": ["package=version", ...]}}).
 write:   writes additionalFiles/component-pins.txt for one image target from the
          IMAGE_COMPONENTS JSON (a manifest as written by collect, or just its
@@ -41,10 +41,10 @@ def read_packages(path: Path) -> list[str]:
 
 
 def collect(directory: Path, output: Path) -> dict:
-    """Each image job uploads image-packages.txt as artifact image-packages-<target>."""
+    """Each image job uploads <target>.txt (artifact image-packages-<target>); they are downloaded into one folder."""
     images = {}
-    for packages in sorted(directory.glob("*/image-packages.txt")):
-        target = packages.parent.name.removeprefix("image-packages-")
+    for packages in sorted(directory.rglob("*.txt")):
+        target = packages.stem
         if not TARGET.match(target):
             raise ValueError(f"bad image target {target!r}")
         images[target] = read_packages(packages)
