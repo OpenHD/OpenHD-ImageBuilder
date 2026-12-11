@@ -145,6 +145,11 @@ export OPENHD_COMPONENT_CHANNEL=dev-release OS=raspbian
         self.assertEqual(result.returncode, 1)
         self.assertIn("openhd=1.4 is no longer in any OpenHD feed", result.stderr)
 
+    def test_conflicting_pins_fail(self):
+        result = self.run_with_pins("openhd=1.5\nopenhd=2.0\n")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Conflicting pins for openhd", result.stderr)
+
     def test_bad_pin_line_fails(self):
         result = self.run_with_pins("openhd=1.5; rm -rf /\n")
         self.assertEqual(result.returncode, 1)

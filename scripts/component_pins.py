@@ -22,12 +22,22 @@ PIN = re.compile(r"^[a-z0-9][a-z0-9.+-]*=[A-Za-z0-9.+~:_-]+$")
 TARGET = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 
 
+def unique(pins: list[str], where: str) -> list[str]:
+    """Drops repeated entries; one package with two versions cannot be installed as listed."""
+    versions: dict[str, str] = {}
+    for pin in pins:
+        package, version = pin.split("=", 1)
+        if versions.setdefault(package, version) != version:
+            raise ValueError(f"{where}: {package} is listed as {versions[package]} and as {version}")
+    return sorted(f"{package}={version}" for package, version in versions.items())
+
+
 def read_packages(path: Path) -> list[str]:
-    pins = sorted({line.strip() for line in path.read_text().splitlines() if line.strip()})
+    pins = [line.strip() for line in path.read_text().splitlines() if line.strip()]
     bad = [pin for pin in pins if not PIN.match(pin)]
     if bad:
         raise ValueError(f"{path}: not package=version: {', '.join(bad[:3])}")
-    return pins
+    return unique(pins, str(path))
 
 
 def collect(directory: Path, output: Path) -> dict:
@@ -65,7 +75,7 @@ def pins_for(components: str, target: str) -> list[str]:
         raise ValueError(f"package list of {target} must be [\"package=version\", ...]")
     if not pins:
         raise ValueError(f"package list of {target} is empty")
-    return sorted(set(pins))
+    return unique(pins, f"package list of {target}")
 
 
 def write(target: str, output: Path) -> None:

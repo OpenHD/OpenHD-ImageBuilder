@@ -305,6 +305,11 @@ run_update_mode(){
     log "Running update script inside chroot"
     on_chroot < "${update_script}"
 
+    # Exact OpenHD package list of this image, for the run manifest
+    if [[ -e "${STAGE_WORK_DIR}/mnt/openhd_image_packages.txt" ]]; then
+        mv "${STAGE_WORK_DIR}/mnt/openhd_image_packages.txt" "${WORK_DIR}/image-packages.txt"
+    fi
+
     touch "${STAGE_WORK_DIR}/SKIP"
     unmount_image
 }
@@ -331,6 +336,8 @@ export DEPLOY_DIR=${DEPLOY_DIR:-"${BASE_DIR}/deploy"}
 export LOG_FILE="${WORK_DIR}/build.log"
 
 mkdir -p "${WORK_DIR}"
+# Only this build's package list may reach the deploy folder
+rm -f "${WORK_DIR}/image-packages.txt"
 
 export BASE_DIR
 

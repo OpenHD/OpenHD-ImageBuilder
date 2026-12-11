@@ -49,6 +49,12 @@ done
 for d in "${devices[@]}"; do [ -n "$d" ] || [ -n "$category" ] || usage; done
 for f in "${files[@]}"; do [ -f "$f" ] || { echo "Not a file: $f" >&2; exit 1; }; done
 
+# The token only travels encrypted; plain http only to this machine (local test setups)
+case "${IGOR_URL,,}" in
+  https://*|http://localhost[:/]*|http://localhost|http://127.0.0.1[:/]*|http://127.0.0.1|http://igor.localhost[:/]*|http://igor.localhost) ;;
+  *) echo "IGOR_URL must use https: the token must not travel unencrypted" >&2; exit 1 ;;
+esac
+
 # The token goes through a file descriptor, so it does not show up in the process list
 api() { # path json
   curl -sS --fail-with-body --retry 3 -K <(printf 'header = "Authorization: Bearer %s"\n' "$IGOR_TOKEN") \

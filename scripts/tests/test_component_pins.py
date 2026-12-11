@@ -38,6 +38,11 @@ class ComponentPinsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "cannot be rebuilt"):
             component_pins.pins_for(json.dumps({"images": {"x20": ["a=1"]}}), "radxa-zero3w")
 
+    def test_one_package_with_two_versions_fails(self):
+        with self.assertRaisesRegex(ValueError, "openhd-x20 is listed as 1.5 and as 2.0"):
+            component_pins.pins_for(json.dumps({"x20": ["openhd-x20=1.5", "openhd-x20=2.0"]}), "x20")
+        self.assertEqual(component_pins.pins_for(json.dumps({"x20": ["a=1", "a=1"]}), "x20"), ["a=1"])
+
     def test_rejects_shell_in_pins(self):
         with self.assertRaises(ValueError):
             component_pins.pins_for(json.dumps({"x20": ["a=1 && reboot"]}), "x20")

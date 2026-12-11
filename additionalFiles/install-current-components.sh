@@ -10,6 +10,10 @@ if [[ -f $pins_file ]]; then
   while IFS= read -r line || [[ -n $line ]]; do
     [[ -z $line || $line == \#* ]] && continue
     [[ $line =~ ^[a-z0-9][a-z0-9.+-]*=[A-Za-z0-9.+~:_-]+$ ]] || { echo "Bad pin: $line" >&2; exit 1; }
+    if [[ -n ${pins[${line%%=*}]:-} && ${pins[${line%%=*}]} != "${line#*=}" ]]; then
+      echo "Conflicting pins for ${line%%=*}: ${pins[${line%%=*}]} and ${line#*=}" >&2
+      exit 1
+    fi
     pins["${line%%=*}"]="${line#*=}"
   done < "$pins_file"
   echo "Installing pinned components (${#pins[@]} pins)"
