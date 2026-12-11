@@ -50,19 +50,17 @@ def pins_of(manifest: dict) -> list[tuple[str, str]]:
 
 
 def matches(package: dict, name: str, version: str) -> bool:
-    """Cloudsmith keeps the epoch in the version (1:4.2.318) and may split off a release."""
+    """Cloudsmith's version is the complete Debian version (1:4.2.318, 3.0-beta4-…-39979600);
+    its release field only repeats a part of it. An epoch may also come in its own field."""
     if package.get("name") != name:
         return False
     found = package.get("version")
-    release = package.get("release")
-    full = f"{found}-{release}" if release else found
     if not isinstance(found, str):
         return False
-    if full == version:
+    if found == version:
         return True
-    # Without an epoch in the version field, it is in its own field
-    epoch = package.get("epoch") or 0
-    return ":" not in found and (f"{epoch}:{full}" if epoch else full) == version
+    epoch = package.get("epoch")
+    return ":" not in found and isinstance(epoch, int) and epoch > 0 and f"{epoch}:{found}" == version
 
 
 def find(client: Cloudsmith, owner: str, repo: str, name: str, version: str) -> list[dict]:

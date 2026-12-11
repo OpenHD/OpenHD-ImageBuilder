@@ -58,7 +58,11 @@ class ProtectTests(unittest.TestCase):
         self.assertTrue(matches(deb("a", "openhd", "3.0-1"), "openhd", "3.0-1"))
         # Cloudsmith keeps the epoch in the version, or in its own field
         self.assertTrue(matches(deb("a", "web-ui", "1:4.2.318"), "web-ui", "1:4.2.318"))
-        self.assertTrue(matches(dict(deb("a", "x20", "4.2", release="1"), epoch=1), "x20", "1:4.2-1"))
+        self.assertTrue(matches(dict(deb("a", "x20", "4.2-1"), epoch=1), "x20", "1:4.2-1"))
+        # As Cloudsmith reports openhd-x20: the release repeats the end of the version
+        x20 = deb("2VTKaXZQPmOu", "openhd-x20", "3.0-beta4-202612070110-39979600", release="39979600")
+        self.assertTrue(matches(x20, "openhd-x20", "3.0-beta4-202612070110-39979600"))
+        self.assertFalse(matches(x20, "openhd-x20", "3.0-beta4-202612070110-39979600-39979600"))
         self.assertFalse(matches(deb("a", "web-ui", "4.2.318"), "web-ui", "1:4.2.318"))
         self.assertFalse(matches(deb("a", "web-ui", "1:4.2.318"), "web-ui", "4.2.318"))
         # Cloudsmith searches as text, so longer versions and other names come back too
