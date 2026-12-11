@@ -714,3 +714,22 @@ jobs:
           name: image-manifest
           path: image-manifest.json
           retention-days: 90
+      # Cloudsmith cleanup deletes unused packages; it keeps tagged ones (scripts/cloudsmith_protect.py):
+      # run-<date> while a release stage can still be cut from this run, keep-<version> for good once
+      # a release stage is built with them, so its final version can be rebuilt from the same packages.
+      - name: Keep the packages of this run in Cloudsmith
+        if: ${{ !inputs.build_only }}
+        continue-on-error: ${{ (inputs.channel || 'nightly') == 'nightly' }}
+        env:
+          CLOUDSMITH_API_KEY: ${{ secrets.CLOUDSMITH_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ "$(jq '[.images[]] | add | length' image-manifest.json)" == 0 ]]; then
+            echo "No package list in this run"
+            exit 0
+          fi
+          tags=(--tag "run-$(date -u +%Y%m%d)")
+          if [[ "$IGOR_CHANNEL" != nightly ]]; then
+            tags+=(--tag "keep-$IGOR_VERSION")
+          fi
+          python3 scripts/cloudsmith_protect.py --manifest image-manifest.json "${tags[@]}"
