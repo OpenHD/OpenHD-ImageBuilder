@@ -10,13 +10,45 @@ import os
 import re
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.error import HTTPError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 
 API_URL = "https://api.cloudsmith.io/v1"
+# Packages an image run used carry run-YYYYMMDD (scripts/cloudsmith_protect.py): a
+# release stage can be cut from the run, with exactly these packages, for 30 days
+# (Igor); they are kept a little longer. keep-<version> marks the packages of a
+# release stage, which its final version is rebuilt from: kept for good.
+RUN_TAG_DAYS = 45
+
+
+def tags_of(package: dict) -> set[str]:
+    names = set()
+    for field in ("tags", "tags_immutable"):
+        groups = package.get(field)
+        if isinstance(groups, dict):
+            for values in groups.values():
+                if isinstance(values, list):
+                    names.update(value for value in values if isinstance(value, str))
+    return names
+
+
+def protected(package: dict, now: datetime) -> bool:
+    """Whether an image run or release stage still needs the package (see RUN_TAG_DAYS)."""
+    for tag in tags_of(package):
+        if tag.startswith("keep-"):
+            return True
+        run = re.fullmatch(r"run-(\d{4})(\d{2})(\d{2})", tag)
+        if run:
+            try:
+                day = datetime(*map(int, run.groups()), tzinfo=timezone.utc)
+            except ValueError:
+                continue
+            if now - day <= timedelta(days=RUN_TAG_DAYS):
+                return True
+    return False
 
 
 def luckfox_image(package: dict) -> bool:
@@ -120,15 +152,19 @@ class Cloudsmith:
     def __init__(self, api_key: str):
         self.api_key = api_key
 
-    def request(self, path: str, method: str = "GET") -> tuple[object, object]:
+    def request(self, path: str, method: str = "GET", body: dict | None = None) -> tuple[object, object]:
+        headers = {
+            "X-Api-Key": self.api_key,
+            "Accept": "application/json",
+            "User-Agent": "OpenHD-ImageBuilder-cleanup",
+        }
+        if body is not None:
+            headers["Content-Type"] = "application/json"
         request = Request(
             API_URL + path,
+            data=None if body is None else json.dumps(body).encode(),
             method=method,
-            headers={
-                "X-Api-Key": self.api_key,
-                "Accept": "application/json",
-                "User-Agent": "OpenHD-ImageBuilder-cleanup",
-            },
+            headers=headers,
         )
         for attempt in range(5):
             try:
@@ -178,7 +214,8 @@ def report_quota(client: Cloudsmith, owner: str) -> None:
 
 
 def cleanup(client: Cloudsmith, owner: str, cutoff: datetime, dry_run: bool,
-            luckfox_only: bool = False) -> int:
+            luckfox_only: bool = False, now: datetime | None = None) -> int:
+    now = now or datetime.now(timezone.utc)
     namespace = quote(owner, safe="")
     repos = ([{'slug': 'dev-release'}] if luckfox_only else
              client.list_all(f"/repos/{namespace}/"))
@@ -208,8 +245,12 @@ def cleanup(client: Cloudsmith, owner: str, cutoff: datetime, dry_run: bool,
                 if not luckfox_only:
                     candidates.update({p['slug_perm']: (p, None) for p in packages
                                        if not luckfox_image(p) and eligible(p, cutoff)})
+            kept = [identifier for identifier, (package, _) in candidates.items() if protected(package, now)]
+            for identifier in kept:
+                del candidates[identifier]
             matched += len(candidates)
-            print(f"  {len(packages)} packages; {len(candidates)} candidates", flush=True)
+            print(f"  {len(packages)} packages; {len(candidates)} candidates; "
+                  f"{len(kept)} kept for image runs and release stages", flush=True)
             for identifier, (package, keeper) in candidates.items():
                 package_path = path + quote(identifier, safe="") + "/"
                 ref = f"{owner}/{slug}/{identifier}"
@@ -228,7 +269,7 @@ def cleanup(client: Cloudsmith, owner: str, cutoff: datetime, dry_run: bool,
                         )
                     else:
                         qualifies = eligible(current, cutoff)
-                    if not qualifies:
+                    if not qualifies or protected(current, now):
                         print(f"  Keeping {ref}: metadata changed", flush=True)
                         continue
                     client.request(package_path, method="DELETE")
@@ -261,6 +302,7 @@ def main() -> int:
     print(f"Policy: downloads == 0 and uploaded_at < {cutoff.isoformat()}", flush=True)
     print("x21 override: keep the newest upload of each package; remove superseded uploads", flush=True)
     print('Luckfox images: keep newest per platform/file; preserve reusable bases and SDKs', flush=True)
+    print(f"Always kept: tags keep-*, and run-YYYYMMDD for {RUN_TAG_DAYS} days (packages of image runs)", flush=True)
     try:
         client = Cloudsmith(api_key)
         owner = args.owner.strip()

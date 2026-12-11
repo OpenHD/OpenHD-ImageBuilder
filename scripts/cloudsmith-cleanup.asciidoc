@@ -20,8 +20,30 @@ Newest means greatest `uploaded_at`; permanent package IDs break timestamp ties.
 If a group's timestamps or IDs are missing or malformed, or its newest upload is
 not downloadable, that group is retained without deletion.
 
+== Packages of image runs and release stages
+
+Download counts do not show that an image uses a package: image builds are
+not counted. Each image run therefore tags the exact packages of its
+`image-manifest.json` (`scripts/cloudsmith_protect.py`, last step of the
+`image-manifest` job in `update-image.yml`), and cleanup never deletes a
+tagged package, in any repository:
+
+* `run-YYYYMMDD`: a run on that day installed it. Kept for 45 days
+  (`RUN_TAG_DAYS`), as Igor offers runs of the last 30 days to cut a release
+  stage from, with exactly these packages.
+* `keep-<version>` (for example `keep-3.0.0-rc1`): a release stage was built
+  with it. Kept for good, so the final version can be rebuilt from the
+  packages of its last release candidate.
+
+A release stage tags its pinned packages with `keep-<version>` in each image
+job before the image is built, so a stage is never built or published while
+its packages may still be deleted; if tagging fails, the job stops there. The
+finished run tags its manifest again. For ordinary runs a failure only leaves
+a warning. The tags are mutable: removing a `keep-` tag lets cleanup
+delete the package again under the normal rules.
+
 Set the repository's `CLOUDSMITH_API_KEY` Actions secret to a Cloudsmith key with
-permission to list and delete packages in every `openhd` repository. Repositories
+permission to list, tag and delete packages in every `openhd` repository. Repositories
 hidden from that key cannot be discovered. Scheduled workflows run from the
 GitHub repository's default branch, so the workflow and script must be merged
 there to activate the daily cleanup.
