@@ -11,6 +11,9 @@ case "$channel" in
   nightly) version="${IMAGE_RELEASE}-dev.${GITHUB_RUN_NUMBER:-0}" ;;
   *) echo "Unknown channel $channel" >&2; exit 1 ;;
 esac
+if [[ $channel != nightly && -z ${IMAGE_COMPONENTS:-} ]]; then
+  echo "::warning::$channel build without components: the images get the newest packages, not those of a tested run"
+fi
 [[ $version =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo "Bad version $version" >&2; exit 1; }
 printf 'OpenHD-%s\n' "$version" > last.release
 {

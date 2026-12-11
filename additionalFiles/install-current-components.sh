@@ -76,17 +76,26 @@ for package in "${packages[@]}"; do
   specs+=("$package=$newest")
   apt-mark unhold "$package" >/dev/null
 done
-# Other pinned OpenHD packages (kernels, plugins, …) are reset to the pinned
-# version when this image has them installed.
+# The other pinned packages (kernels, plugins, …) are installed in their pinned
+# version too, but only from an OpenHD feed; holds set by the platform stay.
 extras=()
+held=()
 for package in "${!pins[@]}"; do
   [[ " ${packages[*]} " == *" $package "* ]] && continue
-  dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q "install ok installed" || continue
+  if ! apt-cache madison "$package" | awk -F '|' -v v="${pins[$package]}" '
+      index($3, "/openhd/") { gsub(/^[ \t]+|[ \t]+$/, "", $2); if ($2 == v) found = 1 } END { exit !found }'; then
+    echo "Pinned $package=${pins[$package]} is not in any OpenHD feed" >&2
+    exit 1
+  fi
   extras+=("$package=${pins[$package]}")
-  apt-mark unhold "$package" >/dev/null
+  if apt-mark showhold "$package" 2>/dev/null | grep -qxF "$package"; then
+    held+=("$package")
+    apt-mark unhold "$package" >/dev/null
+  fi
 done
 apt-get -y --allow-downgrades --reinstall --no-install-recommends \
   -o Acquire::Retries=5 -o Dpkg::Options::=--force-confnew install "${specs[@]}" "${extras[@]}"
+(( ${#held[@]} == 0 )) || apt-mark hold "${held[@]}" >/dev/null
 for spec in "${extras[@]}"; do
   installed="$(dpkg-query -W -f='${Version}' "${spec%%=*}")"
   [[ "$installed" == "${spec#*=}" ]] || { echo "Pin mismatch: $spec, installed $installed" >&2; exit 1; }

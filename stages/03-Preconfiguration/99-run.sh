@@ -3,10 +3,10 @@
 pushd ${STAGE_WORK_DIR}
 
 mv ${STAGE_WORK_DIR}/mnt/openhd_version.txt ${WORK_DIR}/openhd_version.txt
-# Exact OpenHD package list of this image, for the run manifest
-if [ -e "${STAGE_WORK_DIR}/mnt/openhd_image_packages.txt" ]; then
-    mv "${STAGE_WORK_DIR}/mnt/openhd_image_packages.txt" "${WORK_DIR}/image-packages.txt"
-fi
+# Exact OpenHD package list of the finished image, for the run manifest; checked against the pins
+pins=""
+[ -f "${BASE_DIR}/additionalFiles/component-pins.txt" ] && pins="${BASE_DIR}/additionalFiles/component-pins.txt"
+bash "${SCRIPT_DIR}/export_image_packages.sh" "${STAGE_WORK_DIR}/mnt" "${WORK_DIR}/image-packages.txt" ${pins:+"$pins"}
 
 
 MNT_DIR="${STAGE_WORK_DIR}/mnt"
