@@ -1,7 +1,23 @@
 #!/usr/bin/env bash
-# Install the newest indexed component versions from the selected OpenHD feed.
+# Install the newest indexed component versions from the selected OpenHD feed,
+# or, when component-pins.txt is present, exactly the pinned versions: a release
+# stage is rebuilt from the package list of the run it was cut from.
 set -euo pipefail
 channel="${OPENHD_COMPONENT_CHANNEL:-release}"
+pins_file=/opt/additionalFiles/component-pins.txt
+declare -A pins=()
+if [[ -f $pins_file ]]; then
+  while IFS= read -r line || [[ -n $line ]]; do
+    [[ -z $line || $line == \#* ]] && continue
+    [[ $line =~ ^[a-z0-9][a-z0-9.+-]*=[A-Za-z0-9.+~:_-]+$ ]] || { echo "Bad pin: $line" >&2; exit 1; }
+    if [[ -n ${pins[${line%%=*}]:-} && ${pins[${line%%=*}]} != "${line#*=}" ]]; then
+      echo "Conflicting pins for ${line%%=*}: ${pins[${line%%=*}]} and ${line#*=}" >&2
+      exit 1
+    fi
+    pins["${line%%=*}"]="${line#*=}"
+  done < "$pins_file"
+  echo "Installing pinned components (${#pins[@]} pins)"
+fi
 [[ -e /opt/additionalFiles/dev-build ]] && channel=dev-release
 packages=("${OPENHD_PACKAGE:-openhd}" openhd-sys-utils open-hd-web-ui)
 if [[ "${OPENHD_LITE_IMAGE:-false}" != true && "${RPI5:-false}" != true && "${OS:-}" != debian-X20 ]]; then
@@ -20,6 +36,19 @@ case "${OS:-}" in
     ;;
 esac
 for package in "${packages[@]}"; do
+  if [[ -f $pins_file ]]; then
+    pinned="${pins[$package]:-}"
+    [[ -n $pinned ]] || { echo "No pin for $package: the pinned run did not contain it" >&2; exit 1; }
+    if ! apt-cache madison "$package" | awk -F '|' -v v="$pinned" '
+        index($3, "/openhd/") { gsub(/^[ \t]+|[ \t]+$/, "", $2); if ($2 == v) found = 1 } END { exit !found }'; then
+      echo "Pinned $package=$pinned is no longer in any OpenHD feed" >&2
+      exit 1
+    fi
+    echo "Pinned component: $package=$pinned"
+    specs+=("$package=$pinned")
+    apt-mark unhold "$package" >/dev/null
+    continue
+  fi
   newest=""
   current_generation=""
   while read -r version; do
@@ -47,8 +76,30 @@ for package in "${packages[@]}"; do
   specs+=("$package=$newest")
   apt-mark unhold "$package" >/dev/null
 done
+# The other pinned packages (kernels, plugins, …) are installed in their pinned
+# version too, but only from an OpenHD feed; holds set by the platform stay.
+extras=()
+held=()
+for package in "${!pins[@]}"; do
+  [[ " ${packages[*]} " == *" $package "* ]] && continue
+  if ! apt-cache madison "$package" | awk -F '|' -v v="${pins[$package]}" '
+      index($3, "/openhd/") { gsub(/^[ \t]+|[ \t]+$/, "", $2); if ($2 == v) found = 1 } END { exit !found }'; then
+    echo "Pinned $package=${pins[$package]} is not in any OpenHD feed" >&2
+    exit 1
+  fi
+  extras+=("$package=${pins[$package]}")
+  if apt-mark showhold "$package" 2>/dev/null | grep -qxF "$package"; then
+    held+=("$package")
+    apt-mark unhold "$package" >/dev/null
+  fi
+done
 apt-get -y --allow-downgrades --reinstall --no-install-recommends \
-  -o Acquire::Retries=5 -o Dpkg::Options::=--force-confnew install "${specs[@]}"
+  -o Acquire::Retries=5 -o Dpkg::Options::=--force-confnew install "${specs[@]}" "${extras[@]}"
+(( ${#held[@]} == 0 )) || apt-mark hold "${held[@]}" >/dev/null
+for spec in "${extras[@]}"; do
+  installed="$(dpkg-query -W -f='${Version}' "${spec%%=*}")"
+  [[ "$installed" == "${spec#*=}" ]] || { echo "Pin mismatch: $spec, installed $installed" >&2; exit 1; }
+done
 mkdir -p /usr/share/openhd /boot/openhd
 # Updated base images may still contain the retired source pins.
 rm -f /usr/share/openhd/release-components.json
@@ -63,6 +114,24 @@ for spec in "${specs[@]}"; do
 done
 cat "$manifest"
 cp "$manifest" /boot/openhd/image-components.txt
+# Every installed package that an OpenHD feed provides, with its exact version:
+# the package list a release stage is pinned to. The builder copies it out of
+# the image (stages/03-Preconfiguration/99-run.sh).
+packages_list=/usr/share/openhd/image-packages.txt
+# Index files may be compressed (lz4, gz, …): apt finds and unpacks them.
+apt-get indextargets --format '$(FILENAME)' 'Identifier: Packages' | { grep '_public_openhd_' || true; } |
+  while IFS= read -r index; do /usr/lib/apt/apt-helper cat-file "$index"; done |
+  awk '/^Package: /{p=$2} /^Version: /{print p "=" $2}' | sort -u > /tmp/openhd-feed-packages.txt
+[[ -s /tmp/openhd-feed-packages.txt ]] || { echo "No OpenHD feed index found" >&2; exit 1; }
+dpkg-query -W -f='${db:Status-Abbrev}${Package}=${Version}\n' | awk '/^ii /{print substr($0, 4)}' | sort -u |
+  comm -12 - /tmp/openhd-feed-packages.txt > "$packages_list"
+rm -f /tmp/openhd-feed-packages.txt
+for spec in "${specs[@]}"; do
+  grep -qxF "$spec" "$packages_list" || printf '%s\n' "$spec" >> "$packages_list"
+done
+sort -u -o "$packages_list" "$packages_list"
+cp "$packages_list" /boot/openhd/image-packages.txt
+cp "$packages_list" /openhd_image_packages.txt
 if [[ -f /opt/additionalFiles/image-release ]]; then
   install -m 0644 /opt/additionalFiles/image-release /usr/share/openhd/image-release
   cp /usr/share/openhd/image-release /boot/openhd/image-release

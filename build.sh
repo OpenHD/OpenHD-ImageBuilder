@@ -305,6 +305,14 @@ run_update_mode(){
     log "Running update script inside chroot"
     on_chroot < "${update_script}"
 
+    # Exact OpenHD package list of the finished image, for the run manifest; checked against the pins
+    local pins=""
+    [[ -f "${BASE_DIR}/additionalFiles/component-pins.txt" ]] && pins="${BASE_DIR}/additionalFiles/component-pins.txt"
+    if ! bash "${SCRIPT_DIR}/export_image_packages.sh" "${STAGE_WORK_DIR}/mnt" "${WORK_DIR}/image-packages.txt" ${pins:+"$pins"}; then
+        unmount_image
+        exit 1
+    fi
+
     touch "${STAGE_WORK_DIR}/SKIP"
     unmount_image
 }
@@ -331,6 +339,8 @@ export DEPLOY_DIR=${DEPLOY_DIR:-"${BASE_DIR}/deploy"}
 export LOG_FILE="${WORK_DIR}/build.log"
 
 mkdir -p "${WORK_DIR}"
+# Only this build's package list may reach the deploy folder
+rm -f "${WORK_DIR}/image-packages.txt"
 
 export BASE_DIR
 
@@ -445,7 +455,17 @@ if [ -f "${PREV_WORK_DIR}/IMAGE.img" ]; then
     mkdir -p "${DEPLOY_DIR}" || true
     df -h
     ls -l --block-size=M ${PREV_WORK_DIR}/*.img
+    # The image and its checked package list go to deploy together. Stage scripts may fail without stopping the
+    # build: a pinned image without a checked list must not reach deploy at all.
+    rm -f "${DEPLOY_DIR}/image-packages.txt"
+    if [ ! -e "${WORK_DIR}/image-packages.txt" ] && [ -f "${BASE_DIR}/additionalFiles/component-pins.txt" ]; then
+        log "[ERROR] Pinned build without a checked package list (see 99-run.sh / update mode); start from a clean work folder"
+        exit 1
+    fi
     mv ${PREV_WORK_DIR}/*.img ${DEPLOY_DIR}
+    if [ -e "${WORK_DIR}/image-packages.txt" ]; then
+        cp "${WORK_DIR}/image-packages.txt" "${DEPLOY_DIR}/image-packages.txt"
+    fi
     rm -Rf ${PREV_WORK_DIR}
     cd ${DEPLOY_DIR}
     df -h
