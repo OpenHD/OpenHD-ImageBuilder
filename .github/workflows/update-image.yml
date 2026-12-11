@@ -152,9 +152,13 @@ jobs:
           name: openhd-image-${{ matrix.target }}-${{ env.DT }}
           path: deploy/*.img
           if-no-files-found: error
+      # Required for pinned builds; otherwise a missing list must not hold back FleetControl (the manifest then
+      # lacks this image and Igor cannot cut a stage from it)
       - name: Name the package list after the image
+        continue-on-error: ${{ !inputs.components }}
         run: mkdir -p image-packages && cp deploy/image-packages.txt "image-packages/${{ matrix.target }}.txt"
       - name: Upload the package list of the image
+        continue-on-error: ${{ !inputs.components }}
         uses: actions/upload-artifact@v7
         with:
           name: image-packages-${{ matrix.target }}
@@ -364,9 +368,13 @@ jobs:
           name: openhd-image-x20-${{ env.DT }}
           path: deploy/*.img
           if-no-files-found: error
+      # Required for pinned builds; otherwise a missing list must not hold back FleetControl (the manifest then
+      # lacks this image and Igor cannot cut a stage from it)
       - name: Name the package list after the image
+        continue-on-error: ${{ !inputs.components }}
         run: mkdir -p image-packages && cp deploy/image-packages.txt "image-packages/x20.txt"
       - name: Upload the package list of the image
+        continue-on-error: ${{ !inputs.components }}
         uses: actions/upload-artifact@v7
         with:
           name: image-packages-x20
@@ -554,9 +562,13 @@ jobs:
           name: openhd-image-${{ matrix.target }}-${{ env.DT }}
           path: deploy/*.img
           if-no-files-found: error
+      # Required for pinned builds; otherwise a missing list must not hold back FleetControl (the manifest then
+      # lacks this image and Igor cannot cut a stage from it)
       - name: Name the package list after the image
+        continue-on-error: ${{ !inputs.components }}
         run: mkdir -p image-packages && cp deploy/image-packages.txt "image-packages/${{ matrix.target }}.txt"
       - name: Upload the package list of the image
+        continue-on-error: ${{ !inputs.components }}
         uses: actions/upload-artifact@v7
         with:
           name: image-packages-${{ matrix.target }}
