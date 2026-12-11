@@ -11,8 +11,13 @@ still in Cloudsmith. Download counts do not show that a package is in use
                   RUN_TAG_DAYS days, the time a stage can still be cut from the run
   keep-<version>  a release stage (3.0.0-rc1, 3.0.0) was built with it; kept for good
 
+A release stage tags its pinned packages before an image is built (--pins, the
+image's component-pins.txt), so a stage is never published with packages that
+cleanup may still delete; the finished run tags its manifest again.
+
 Usage:
   cloudsmith_protect.py --manifest image-manifest.json --tag run-20261211 [--tag keep-3.0.0-rc1]
+  cloudsmith_protect.py --pins additionalFiles/component-pins.txt --tag keep-3.0.0-rc1
 """
 
 from __future__ import annotations
@@ -47,6 +52,12 @@ def pins_of(manifest: dict) -> list[tuple[str, str]]:
                 raise ValueError(f"Bad package entry {entry!r} in {target}")
             pins.add((name, version))
     return sorted(pins)
+
+
+def pins_from_lines(text: str) -> list[tuple[str, str]]:
+    """package=version per line, as component_pins.py writes component-pins.txt."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return pins_of({"images": {"pins": lines}})
 
 
 def matches(package: dict, name: str, version: str) -> bool:
@@ -102,7 +113,9 @@ def protect(client: Cloudsmith, owner: str, repos: list[str], pins: list[tuple[s
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--manifest", type=Path, required=True)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--manifest", type=Path, help="image-manifest.json of a run")
+    source.add_argument("--pins", type=Path, help="component-pins.txt of an image")
     parser.add_argument("--tag", action="append", required=True, help="run-YYYYMMDD or keep-<version>")
     parser.add_argument("--owner", default=os.environ.get("CLOUDSMITH_OWNER", "openhd"))
     parser.add_argument("--repo", action="append", help=f"Repository to search (default: {', '.join(DEFAULT_REPOS)})")
@@ -116,7 +129,10 @@ def main() -> int:
         print("CLOUDSMITH_API_KEY is not set; nothing is tagged", file=sys.stderr)
         return 1
     try:
-        pins = pins_of(json.loads(args.manifest.read_text()))
+        pins = (pins_of(json.loads(args.manifest.read_text())) if args.manifest
+                else pins_from_lines(args.pins.read_text()))
+        if not pins:
+            raise ValueError("no packages to keep")
         print(f"{len(pins)} packages, tags {', '.join(args.tag)}", flush=True)
         tagged, missing = protect(Cloudsmith(api_key), args.owner, args.repo or list(DEFAULT_REPOS),
                                   pins, args.tag, args.dry_run)

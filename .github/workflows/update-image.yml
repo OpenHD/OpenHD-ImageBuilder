@@ -121,6 +121,12 @@ jobs:
           bash scripts/prepare_release.sh
           touch additionalFiles/dev-build
           python3 scripts/component_pins.py write --target "${{ matrix.target }}"
+      # A release stage keeps its pinned packages before anything is built or published
+      - name: Keep the pinned packages in Cloudsmith
+        if: ${{ inputs.components && (inputs.channel == 'testing' || inputs.channel == 'release') && !inputs.build_only }}
+        env:
+          CLOUDSMITH_API_KEY: ${{ secrets.CLOUDSMITH_API_KEY }}
+        run: python3 scripts/cloudsmith_protect.py --pins additionalFiles/component-pins.txt --tag "keep-$IGOR_VERSION"
       - name: Free runner disk space
         run: |
           # The Android SDK and language toolchains occupy most of a hosted
@@ -356,6 +362,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y qemu-user-static
           sudo ./install_dep.sh
+      # A release stage keeps its pinned packages before anything is built or published
+      - name: Keep the pinned packages in Cloudsmith
+        if: ${{ inputs.components && (inputs.channel == 'testing' || inputs.channel == 'release') && !inputs.build_only }}
+        env:
+          CLOUDSMITH_API_KEY: ${{ secrets.CLOUDSMITH_API_KEY }}
+        run: python3 scripts/cloudsmith_protect.py --pins additionalFiles/component-pins.txt --tag "keep-$IGOR_VERSION"
       - name: Build X20 image
         run: sudo ./build.sh x20 false false false
       - name: Normalize image
@@ -532,6 +544,12 @@ jobs:
           bash scripts/prepare_release.sh
           touch additionalFiles/dev-build
           python3 scripts/component_pins.py write --target "${{ matrix.target }}"
+      # A release stage keeps its pinned packages before anything is built or published
+      - name: Keep the pinned packages in Cloudsmith
+        if: ${{ inputs.components && (inputs.channel == 'testing' || inputs.channel == 'release') && !inputs.build_only }}
+        env:
+          CLOUDSMITH_API_KEY: ${{ secrets.CLOUDSMITH_API_KEY }}
+        run: python3 scripts/cloudsmith_protect.py --pins additionalFiles/component-pins.txt --tag "keep-$IGOR_VERSION"
       - name: Free runner disk space
         run: |
           # The Android SDK and language toolchains occupy most of a hosted

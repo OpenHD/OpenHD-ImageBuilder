@@ -35,8 +35,11 @@ tagged package, in any repository:
   with it. Kept for good, so the final version can be rebuilt from the
   packages of its last release candidate.
 
-Tagging a stage's packages must succeed; for ordinary runs a failure only
-leaves a warning. The tags are mutable: removing a `keep-` tag lets cleanup
+A release stage tags its pinned packages with `keep-<version>` in each image
+job before the image is built, so a stage is never built or published while
+its packages may still be deleted; if tagging fails, the job stops there. The
+finished run tags its manifest again. For ordinary runs a failure only leaves
+a warning. The tags are mutable: removing a `keep-` tag lets cleanup
 delete the package again under the normal rules.
 
 Set the repository's `CLOUDSMITH_API_KEY` Actions secret to a Cloudsmith key with

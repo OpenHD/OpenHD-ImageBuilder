@@ -6,7 +6,7 @@ import unittest
 from datetime import datetime, timezone
 
 from cloudsmith_cleanup import cleanup, protected
-from cloudsmith_protect import TAG, matches, pins_of, protect
+from cloudsmith_protect import TAG, matches, pins_from_lines, pins_of, protect
 
 NOW = datetime(2026, 12, 11, 12, tzinfo=timezone.utc)
 
@@ -53,6 +53,12 @@ class ProtectTests(unittest.TestCase):
         for bad in ({}, {"images": []}, {"images": {"pi": "openhd=1"}}, {"images": {"pi": ["openhd"]}}):
             with self.assertRaises(ValueError):
                 pins_of(bad)
+
+    def test_pins_of_a_pin_file(self):
+        self.assertEqual(pins_from_lines("openhd=3.0-1\n\nopen-hd-web-ui=1:4.2.318\n"),
+                         [("open-hd-web-ui", "1:4.2.318"), ("openhd", "3.0-1")])
+        with self.assertRaises(ValueError):
+            pins_from_lines("openhd\n")
 
     def test_versions_match_exactly(self):
         self.assertTrue(matches(deb("a", "openhd", "3.0-1"), "openhd", "3.0-1"))
