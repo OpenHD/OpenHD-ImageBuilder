@@ -29,7 +29,8 @@ for package in "${packages[@]}"; do
     # The old epoch-1 packages sort above the current dated CI packages.
     if [[ $channel == dev-release ]]; then
       case "$package:${version#*:}" in
-        openhd:3.0-beta*|openhd-x20:3.0-beta*) ;;
+        openhd:3.0-rc*|openhd-x20:3.0-rc*|openhd:3.0-beta*|openhd-x20:3.0-beta*) ;;
+        qopenhd:3.0-rc*|qopenhd-native-rk3566:3.0-rc*|qopenhd-native-rk3588:3.0-rc*) ;;
         qopenhd-native-rk3566:3.0-alpha*) [[ $rk356x_camera_image == true ]] || continue ;;
         *) continue ;;
       esac

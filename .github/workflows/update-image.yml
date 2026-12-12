@@ -1,5 +1,5 @@
 name: New_Image_Workflow
-run-name: OpenHD 3.0-albatros-beta4 (${{ inputs.target || 'all' }})
+run-name: OpenHD 3.0-albatros-rc1 (${{ inputs.target || 'all' }})
 
 on:
   workflow_dispatch:
@@ -49,7 +49,7 @@ permissions:
   actions: read
 
 env:
-  IMAGE_RELEASE: 3.0-albatros-beta4
+  IMAGE_RELEASE: 3.0-albatros-rc1
   BRANCH: dev-release
   X21_COMPONENT_BASE_URL: https://dl.cloudsmith.io/public/openhd/dev-release/raw/files
 
