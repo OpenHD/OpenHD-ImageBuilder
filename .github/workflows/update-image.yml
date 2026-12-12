@@ -77,6 +77,12 @@ jobs:
     with:
       source_run: ${{ inputs.source_run }}
     secrets: inherit
+
+  publish-pico-pro-max:
+    needs: luckfox-pico-images
+    if: github.ref == 'refs/heads/dev-release' && !inputs.build_only && (github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'luckfox')
+    uses: ./.github/workflows/publish-pico-pro-max.yml
+    secrets: inherit
   # =========================================================================
   # 1. Fully Supported (Raspberry Pi)
   # =========================================================================

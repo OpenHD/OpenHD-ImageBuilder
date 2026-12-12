@@ -1,6 +1,7 @@
 name: Publish Pico Pro/Max development images
 
 on:
+  workflow_call:
   workflow_dispatch:
     inputs:
       source_run:
@@ -27,18 +28,23 @@ jobs:
         id: source
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_RUN: ${{ inputs.source_run }}
+          SOURCE_RUN: ${{ inputs.source_run || github.run_id }}
+          CURRENT_RUN: ${{ github.run_id }}
         run: |
           set -euo pipefail
           [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" > source.json
-          jq -e '.head_branch == "dev-release" and .path == ".github/workflows/update-image.yml" and .conclusion == "success"' source.json
+          # The reusable job runs after the Pico assembly in the current run.
+          # A manually supplied run must already have completed successfully.
+          jq -e --arg source "$SOURCE_RUN" --arg current "$CURRENT_RUN" '
+            .head_branch == "dev-release" and .path == ".github/workflows/update-image.yml"
+            and (.conclusion == "success" or $source == $current)' source.json
           release=$(jq -er '.display_title | capture("^OpenHD (?<release>[0-9]+[.][0-9]+-albatros-rc[0-9]+) [(]").release' source.json)
           echo "release=$release" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v8
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.source_run }}
+          run-id: ${{ inputs.source_run || github.run_id }}
           pattern: openhd-*-luckfox-pico-pro-max*
           path: artifacts
       - name: Check image and component manifests
@@ -93,7 +99,7 @@ jobs:
         env:
           FLEETCONTROL_DEV_IMAGE_TOKEN: ${{ secrets.FLEETCONTROL_DEV_IMAGE_TOKEN }}
           RELEASE: ${{ steps.source.outputs.release }}
-          SOURCE_RUN: ${{ inputs.source_run }}
+          SOURCE_RUN: ${{ inputs.source_run || github.run_id }}
         run: |
           set -euo pipefail
           export GITHUB_RUN_ID="$SOURCE_RUN"
