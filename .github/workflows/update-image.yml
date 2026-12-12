@@ -82,7 +82,45 @@ jobs:
     needs: luckfox-pico-images
     if: github.ref == 'refs/heads/dev-release' && !inputs.build_only && (github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'luckfox')
     uses: ./.github/workflows/publish-pico-pro-max.yml
+    with:
+      stage_only: ${{ github.event_name == 'push' || inputs.target == 'all' }}
     secrets: inherit
+
+  stage-x86:
+    needs: x86-openhd-os
+    if: github.ref == 'refs/heads/dev-release' && !inputs.build_only
+    runs-on: ubuntu-24.04
+    env:
+      IMAGE_TARGET: ${{ inputs.target }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: openhd-os-x86
+          path: deploy
+      - name: Stage x86 for ImageWriter
+        env:
+          FLEETCONTROL_DEV_IMAGE_TOKEN: ${{ secrets.FLEETCONTROL_DEV_IMAGE_TOKEN }}
+        run: |
+          set -euo pipefail
+          image="deploy/openhd-image-x86-${IMAGE_RELEASE}-$(date -u +'%Y-%m-%d-%H-%M-%S').img"
+          mv deploy/openhd-os-x86.img "$image"
+          bash scripts/publish_dev_image.sh x86 "$image"
+          if [[ "$IMAGE_TARGET" == x86 ]]; then
+            bash scripts/promote_dev_images.sh x86
+          fi
+
+  promote-rc-catalog:
+    name: Activate the complete RC in ImageWriter
+    needs: [supported-images, openhd-hardware-x21, full-images, stage-x86, publish-pico-pro-max]
+    if: github.ref == 'refs/heads/dev-release' && !inputs.build_only && (github.event_name == 'push' || inputs.target == 'all')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Replace the released platform entries together
+        env:
+          FLEETCONTROL_DEV_IMAGE_TOKEN: ${{ secrets.FLEETCONTROL_DEV_IMAGE_TOKEN }}
+        run: bash scripts/promote_dev_images.sh pi-bullseye radxa-zero3w x21b x21b-update x86 luckfox-pico-pro-max luckfox-pico-pro-max-nand
   # =========================================================================
   # 1. Fully Supported (Raspberry Pi)
   # =========================================================================
@@ -277,7 +315,7 @@ jobs:
           bash scripts/publish_dev_image.sh x21b-update "x21-output/OpenHD-X21B-full-${DT}.ohd_base"
 
       - name: Promote completed X21B firmware and update
-        if: github.ref == 'refs/heads/dev-release' && !inputs.build_only
+        if: github.ref == 'refs/heads/dev-release' && !inputs.build_only && inputs.target == 'x21-update'
         env:
           FLEETCONTROL_DEV_IMAGE_TOKEN: ${{ secrets.FLEETCONTROL_DEV_IMAGE_TOKEN }}
         run: |
@@ -487,13 +525,15 @@ jobs:
           name: openhd-image-${{ matrix.target }}-${{ env.DT }}
           path: deploy/*.img
           if-no-files-found: error
-      - name: Publish Zero 3W to the ImageWriter development catalog
+      - name: Stage Zero 3W for the ImageWriter development catalog
         if: matrix.target == 'radxa-zero3w' && !inputs.build_only
         env:
           FLEETCONTROL_DEV_IMAGE_TOKEN: ${{ secrets.FLEETCONTROL_DEV_IMAGE_TOKEN }}
+          IMAGE_TARGET: ${{ inputs.target }}
         run: |
           set -euo pipefail
           bash scripts/publish_dev_image.sh radxa-zero3w "deploy/openhd-image-radxa-zero3w-${DT}.img"
+          if [[ "$IMAGE_TARGET" != radxa-zero3w ]]; then exit 0; fi
           curl --fail-with-body --retry 5 --retry-all-errors \
             --request POST \
             --header "Authorization: Bearer ${FLEETCONTROL_DEV_IMAGE_TOKEN}" \
@@ -561,7 +601,7 @@ jobs:
 
   publish-pi-image:
     name: publish-pi-image
-    if: github.event_name == 'push' || (!inputs.build_only && (inputs.target == 'all' || inputs.target == 'supported'))
+    if: inputs.target == 'supported' && !inputs.build_only
     needs:
       - supported-images
     runs-on: ubuntu-24.04

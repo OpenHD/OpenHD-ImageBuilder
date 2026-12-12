@@ -2,6 +2,10 @@ name: Publish Pico Pro/Max development images
 
 on:
   workflow_call:
+    inputs:
+      stage_only:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       source_run:
@@ -95,11 +99,12 @@ jobs:
               cmp "$file" -
             echo "Verified $endpoint/openhd-images/$key/$name"
           done
-      - name: Promote both variants to the ImageWriter development catalog
+      - name: Stage both variants for the ImageWriter development catalog
         env:
           FLEETCONTROL_DEV_IMAGE_TOKEN: ${{ secrets.FLEETCONTROL_DEV_IMAGE_TOKEN }}
           RELEASE: ${{ steps.source.outputs.release }}
           SOURCE_RUN: ${{ inputs.source_run || github.run_id }}
+          STAGE_ONLY: ${{ inputs.stage_only || false }}
         run: |
           set -euo pipefail
           export GITHUB_RUN_ID="$SOURCE_RUN"
@@ -109,6 +114,7 @@ jobs:
           extract_sha256=$(xz -dc "$sd" | sha256sum | cut -d ' ' -f 1)
           bash scripts/publish_dev_image.sh luckfox-pico-pro-max "$sd" "$extract_sha256"
           bash scripts/publish_dev_image.sh luckfox-pico-pro-max-nand "$nand" none
+          if [[ "$STAGE_ONLY" == true ]]; then exit 0; fi
           curl --fail-with-body --retry 5 --retry-all-errors \
             --request POST --header "Authorization: Bearer $FLEETCONTROL_DEV_IMAGE_TOKEN" \
             --header 'Content-Type: application/json' \
