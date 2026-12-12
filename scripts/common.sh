@@ -167,6 +167,8 @@ on_chroot() {
         "${MNT_DIR}/opt/additionalFiles/prepare-veye-image.sh"
     install -m 0644 "${BASE_DIR}/additionalFiles/configure-rpi-splash.sh" \
         "${MNT_DIR}/opt/additionalFiles/configure-rpi-splash.sh"
+    install -m 0644 "${BASE_DIR}/additionalFiles/retire-rpi-firstboot.sh" \
+        "${MNT_DIR}/opt/additionalFiles/retire-rpi-firstboot.sh"
     install -m 0644 "${BASE_DIR}/additionalFiles/openhd-boot-console.sh" \
         "${MNT_DIR}/opt/additionalFiles/openhd-boot-console.sh"
     install -m 0644 "${BASE_DIR}/additionalFiles/install-current-components.sh" \

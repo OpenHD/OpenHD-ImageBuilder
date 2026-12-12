@@ -910,6 +910,11 @@ bash /opt/additionalFiles/install-current-components.sh
 
 bash /opt/additionalFiles/prepare-devourer-image.sh
 
+if [[ "${OS}" == "raspbian" ]]; then
+  # Update-mode images can come from a cached base and skip 03-Preconfiguration.
+  bash /opt/additionalFiles/retire-rpi-firstboot.sh
+fi
+
 OS="${OS}" RPI5="${RPI5:-false}" bash /opt/additionalFiles/configure-rpi-splash.sh
 
 if [[ "${OS}" != "radxa-debian-rock3a" ]]; then
