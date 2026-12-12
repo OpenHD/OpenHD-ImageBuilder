@@ -1,0 +1,115 @@
+name: Publish Pico Pro/Max development images
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: Successful Albatros release-candidate ImageBuilder run with both Pro/Max variants
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: publish-pico-pro-max-development-images
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/dev-release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Verify the source run
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.source_run }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" > source.json
+          jq -e '.head_branch == "dev-release" and .path == ".github/workflows/update-image.yml" and .conclusion == "success"' source.json
+          release=$(jq -er '.display_title | capture("^OpenHD (?<release>[0-9]+[.][0-9]+-albatros-rc[0-9]+) [(]").release' source.json)
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.source_run }}
+          pattern: openhd-*-luckfox-pico-pro-max*
+          path: artifacts
+      - name: Check image and component manifests
+        env:
+          RELEASE: ${{ steps.source.outputs.release }}
+        run: |
+          set -euo pipefail
+          mkdir published
+          for variant in sd nand; do
+            target=luckfox-pico-pro-max
+            if [[ "$variant" == sd ]]; then
+              image="openhd-$target.img.xz"
+              published="openhd-image-$target-sd-$RELEASE.img.xz"
+            else
+              target="$target-nand"
+              image=firmware.zip
+              published="openhd-image-$target-usb-$RELEASE.zip"
+            fi
+            payload="artifacts/openhd-image-$target/$image"
+            components="artifacts/openhd-components-$target"
+            manifest="openhd-$target.components.json"
+            jq -e --arg target "$target" '.target == $target and (.source_commits.openhd | test("^[0-9a-f]{40}$"))' "$components/$manifest"
+            for file in "$payload" "$components/$manifest"; do
+              expected=$(awk -v name="${file##*/}" '$2 == name {print $1}' "$components/openhd-$target.sha256")
+              [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+              printf '%s  %s\n' "$expected" "$file" | sha256sum --check
+            done
+            cp "$payload" "published/$published"
+          done
+          jq -es '.[0].source_commits == .[1].source_commits' artifacts/openhd-components-luckfox-pico-pro-max*/openhd-*.components.json
+          unzip -tq "published/openhd-image-luckfox-pico-pro-max-nand-usb-$RELEASE.zip"
+          unzip -Z1 "published/openhd-image-luckfox-pico-pro-max-nand-usb-$RELEASE.zip" | grep -Fx download.bin
+          xz -t "published/openhd-image-luckfox-pico-pro-max-sd-$RELEASE.img.xz"
+      - name: Upload to OpenHD Spaces and verify both objects
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.DIGITALOCEAN_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.DIGITALOCEAN_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: us-east-1
+          RELEASE: ${{ steps.source.outputs.release }}
+        run: |
+          set -euo pipefail
+          endpoint=https://fra1.digitaloceanspaces.com
+          key="DevImages/$RELEASE/Pico"
+          for file in published/*; do
+            name=${file##*/}
+            aws --endpoint-url "$endpoint" s3 cp --only-show-errors --acl public-read "$file" "s3://openhd-images/$key/$name"
+            curl --fail --silent --show-error --retry 5 --retry-all-errors "$endpoint/openhd-images/$key/$name" |
+              cmp "$file" -
+            echo "Verified $endpoint/openhd-images/$key/$name"
+          done
+      - name: Promote both variants to the ImageWriter development catalog
+        env:
+          FLEETCONTROL_DEV_IMAGE_TOKEN: ${{ secrets.FLEETCONTROL_DEV_IMAGE_TOKEN }}
+          RELEASE: ${{ steps.source.outputs.release }}
+          SOURCE_RUN: ${{ inputs.source_run }}
+        run: |
+          set -euo pipefail
+          export GITHUB_RUN_ID="$SOURCE_RUN"
+          export GITHUB_SHA="$(jq -er '.head_sha' source.json)"
+          sd="published/openhd-image-luckfox-pico-pro-max-sd-$RELEASE.img.xz"
+          nand="published/openhd-image-luckfox-pico-pro-max-nand-usb-$RELEASE.zip"
+          extract_sha256=$(xz -dc "$sd" | sha256sum | cut -d ' ' -f 1)
+          bash scripts/publish_dev_image.sh luckfox-pico-pro-max "$sd" "$extract_sha256"
+          bash scripts/publish_dev_image.sh luckfox-pico-pro-max-nand "$nand" none
+          curl --fail-with-body --retry 5 --retry-all-errors \
+            --request POST --header "Authorization: Bearer $FLEETCONTROL_DEV_IMAGE_TOKEN" \
+            --header 'Content-Type: application/json' \
+            --data '{"platforms":["luckfox-pico-pro-max","luckfox-pico-pro-max-nand"]}' \
+            "https://openhd.tech/api/internal/dev-images/$SOURCE_RUN/promote" |
+            jq -e --arg run "$SOURCE_RUN" --arg sd "${sd##*/}" --arg nand "${nand##*/}" '
+              .ok and ([.release.images[]
+                | select(.run_id == $run and
+                    ((.platform == "luckfox-pico-pro-max" and .filename == $sd) or
+                     (.platform == "luckfox-pico-pro-max-nand" and .filename == $nand)))] | length == 2)'
