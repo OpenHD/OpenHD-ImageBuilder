@@ -13,9 +13,12 @@ done
 
 endpoint=https://fra1.digitaloceanspaces.com
 key="DevImages/$release/X21/firmware-x21b-$release.zip"
-aws --endpoint-url "$endpoint" s3 cp --only-show-errors --acl public-read \
-  --content-type application/zip --cache-control no-cache "$firmware" "s3://openhd-images/$key"
-url="$endpoint/openhd-images/$key"
-curl --fail --silent --show-error --retry 5 --retry-all-errors "$url" |
+object="s3://openhd-images/$key"
+aws --endpoint-url "$endpoint" s3 cp --only-show-errors --acl private \
+  --content-type application/zip --cache-control no-cache "$firmware" "$object"
+aws --endpoint-url "$endpoint" s3 cp --only-show-errors "$object" - |
   cmp "$firmware" -
-printf 'Verified X21 USB firmware %s SHA-256 %s\n' "$url" "$(sha256sum "$firmware" | cut -d ' ' -f 1)"
+status=$(curl --silent --show-error --head -H 'Cache-Control: no-cache' -o /dev/null \
+  -w '%{http_code}' "$endpoint/openhd-images/$key")
+[[ "$status" == 403 || "$status" == 404 ]]
+printf 'Verified private X21 USB firmware %s SHA-256 %s\n' "$object" "$(sha256sum "$firmware" | cut -d ' ' -f 1)"
