@@ -12,6 +12,20 @@ if [[ "${OPENHD_LITE_IMAGE:-false}" != true && "${RPI5:-false}" != true && "${OS
   esac
   packages+=("$qopenhd_package")
 fi
+# The Pi 4 and CM4 FKMS decoder lives in openhd-userland. Some newer
+# epoch-numbered builds only ship fpv_video0.bin (H.264).
+if [[ $channel == dev-release && ${OS:-} == raspbian && ${RPI5:-false} != true && ${OPENHD_LITE_IMAGE:-false} != true ]]; then
+  packages+=(openhd-userland)
+fi
+userland_has_pi_player() (
+  set -e
+  local tmp
+  tmp=$(mktemp -d)
+  trap 'rm -rf -- "$tmp"' EXIT
+  cd "$tmp"
+  apt-get -qq download "openhd-userland=$1" >&2 || return 1
+  dpkg-deb --fsys-tarfile ./*.deb | tar -tf - | grep -Fx './usr/local/bin/openhd_pi_vid' >/dev/null
+)
 specs=()
 rk356x_camera_image=false
 case "${OS:-}" in
@@ -24,6 +38,9 @@ for package in "${packages[@]}"; do
   current_generation=""
   while read -r version; do
     if [[ -z "$newest" ]] || dpkg --compare-versions "$version" gt "$newest"; then
+      if [[ $package == openhd-userland ]] && ! userland_has_pi_player "$version"; then
+        continue
+      fi
       newest="$version"
     fi
     # The old epoch-1 packages sort above the current dated CI packages.
@@ -60,6 +77,15 @@ for spec in "${specs[@]}"; do
   expected="${spec#*=}"
   installed="$(dpkg-query -W -f='${Version}' "$package")"
   [[ "$installed" == "$expected" ]] || { echo "Component mismatch: $spec, installed $installed" >&2; exit 1; }
+  if [[ $package == openhd-userland ]]; then
+    # Older Pi SysUtils silently starts its H.264 pipeline for HEVC requests.
+    pi_sysutils=$(dpkg-query -W -f='${Version}' openhd-sys-utils)
+    dpkg --compare-versions "$pi_sysutils" ge '1:4.2.170' || {
+      echo "Pi HEVC requires openhd-sys-utils >= 1:4.2.170, found $pi_sysutils" >&2
+      exit 1
+    }
+    /usr/local/bin/openhd_pi_vid --supports-hevc
+  fi
   printf '%s=%s\n' "$package" "$installed" >> "$manifest"
 done
 cat "$manifest"
