@@ -27,8 +27,9 @@ on:
           - luckfox-pico-mini-nand
           - luckfox-pico-pro-max-nand
           - publish-pi
+          - publish-x21
       source_run:
-        description: Source image run for publish-pi, or OpenHD component run for orqa
+        description: Source image run for publish-pi or publish-x21, or OpenHD component run for orqa
         required: false
         type: string
       build_only:
@@ -85,6 +86,54 @@ jobs:
     with:
       stage_only: ${{ github.event_name == 'push' || inputs.target == 'all' }}
     secrets: inherit
+
+  publish-existing-x21:
+    if: github.ref == 'refs/heads/dev-release' && inputs.target == 'publish-x21' && !inputs.build_only
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Identify the published X21 firmware artifact
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.source_run }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          endpoint="repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN"
+          gh api "$endpoint" | jq -e --arg prefix "OpenHD $IMAGE_RELEASE (" '
+            .head_branch == "dev-release" and .path == ".github/workflows/update-image.yml"
+            and .status == "completed" and (.display_title | startswith($prefix))'
+          gh api "$endpoint/jobs?per_page=100" | jq -e '
+            any(.jobs[]; .name == "openhd-hardware-x21" and .conclusion == "success")'
+          artifact=$(gh api "$endpoint/artifacts?per_page=100" | jq -ec --arg prefix "firmware-x21b-$IMAGE_RELEASE-" '
+            [.artifacts[] | select((.expired | not) and (.name | startswith($prefix)) and (.name | endswith(".zip")))]
+            | select(length == 1) | .[0]')
+          echo "artifact=$(jq -er .name <<< "$artifact")" >> "$GITHUB_OUTPUT"
+          echo "digest=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$")) | ltrimstr("sha256:")' <<< "$artifact")" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.source_run }}
+          name: ${{ steps.source.outputs.artifact }}
+          path: published
+          skip-decompress: true
+      - name: Verify the firmware ZIP and upload it to OpenHD Spaces
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.DIGITALOCEAN_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.DIGITALOCEAN_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: us-east-1
+          FIRMWARE: ${{ steps.source.outputs.artifact }}
+          EXPECTED_SHA256: ${{ steps.source.outputs.digest }}
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(find published -type f)
+          test "${#files[@]}" -eq 1
+          if [[ "${files[0]}" != "published/$FIRMWARE" ]]; then
+            mv "${files[0]}" "published/$FIRMWARE"
+          fi
+          printf '%s  %s\n' "$EXPECTED_SHA256" "published/$FIRMWARE" | sha256sum --check
+          bash scripts/publish_x21_firmware_to_spaces.sh "published/$FIRMWARE" "$IMAGE_RELEASE"
 
   stage-x86:
     needs: x86-openhd-os
@@ -304,6 +353,14 @@ jobs:
             x21-output/OpenHD-X21B-full-${{ env.DT }}.ohd_base.sha256
           if-no-files-found: error
           retention-days: 30
+
+      - name: Upload X21B USB firmware to OpenHD Spaces
+        if: github.ref == 'refs/heads/dev-release' && !inputs.build_only
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.DIGITALOCEAN_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.DIGITALOCEAN_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: us-east-1
+        run: bash scripts/publish_x21_firmware_to_spaces.sh "x21-output/firmware-x21b-${DT}.zip" "$IMAGE_RELEASE"
 
       - name: Stage X21B firmware and update on FleetControl
         if: github.ref == 'refs/heads/dev-release' && !inputs.build_only
