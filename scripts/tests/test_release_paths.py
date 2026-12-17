@@ -43,6 +43,19 @@ class WorkflowPathTests(unittest.TestCase):
                         checked += 1
         self.assertGreaterEqual(checked, 11)
 
+    def test_igor_runs_leave_luckfox_bases_in_spaces_alone(self):
+        caller = jobs()["luckfox-pico-images"]
+        self.assertIn("publish_base: ${{ " + NOT_IGOR_JOB + " }}", caller)
+        luckfox = (ROOT / ".github/workflows/luckfox-images.yml").read_text()
+        steps = [s for s in re.split(r"^      - ", luckfox, flags=re.M) if "publish_pico_base.sh" in s]
+        self.assertTrue(steps)
+        for step in steps:
+            self.assertIn("inputs.publish_base != false", condition(step, 8))
+
+    def test_pinned_builds_do_not_send_unpinned_x21(self):
+        step = [s for s in re.split(r"^      - ", jobs()["openhd-hardware-x21"], flags=re.M) if "publish_igor.sh" in s][0]
+        self.assertIn("!inputs.components", condition(step, 8))
+
     def test_only_igor_runs_upload_to_igor(self):
         steps = [s for job in jobs().values() for s in re.split(r"^      - ", job, flags=re.M)[1:]
                  if "publish_igor.sh" in s]

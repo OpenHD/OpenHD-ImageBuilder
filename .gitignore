@@ -5,4 +5,5 @@ SKIP
 SKIP_STEP*
 SKIP_CH_STEP*
 buildlog.log
-.DS_Store
+.DS_Store__pycache__/
+*.pyc

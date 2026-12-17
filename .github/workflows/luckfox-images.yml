@@ -5,6 +5,10 @@ on:
       target:
         type: string
         default: all
+      publish_base:
+        description: Keep the verified board bases in OpenHD Spaces (off for Igor runs)
+        type: boolean
+        default: true
     secrets:
       OPENHD_SUBMODULE_TOKEN:
         required: true
@@ -132,7 +136,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Keep the verified board base in OpenHD Spaces
-        if: github.ref == 'refs/heads/dev-release'
+        if: github.ref == 'refs/heads/dev-release' && inputs.publish_base != false
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.DIGITALOCEAN_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.DIGITALOCEAN_SECRET_ACCESS_KEY }}
