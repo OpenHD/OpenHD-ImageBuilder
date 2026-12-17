@@ -302,6 +302,9 @@ run_update_mode(){
         exit 1
     fi
 
+    if [[ "$OS" == radxa-debian-rock3a && "$DISTRO" == bullseye && "${OPENHD_LITE_IMAGE:-false}" != true ]]; then
+        bash "$SCRIPT_DIR/rock3a-rk356x-packages.sh" "$STAGE_WORK_DIR/mnt/opt/rock3a-rk356x"
+    fi
     log "Running update script inside chroot"
     on_chroot < "${update_script}"
 
@@ -326,7 +329,7 @@ export IMG_DATE="${IMG_DATE:-"$(date -d '+1 hour' +'%m-%d-%Y--%H-%M-%S')"}"
 
 BASE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export SCRIPT_DIR="${BASE_DIR}/scripts"
-export WORK_DIR="${BASE_DIR}/work-${IMAGE_TYPE}"
+export WORK_DIR="${BASE_DIR}/work-${IMAGE_TYPE}${IMAGE_WORK_SUFFIX:-}"
 export DEPLOY_DIR=${DEPLOY_DIR:-"${BASE_DIR}/deploy"}
 export LOG_FILE="${WORK_DIR}/build.log"
 

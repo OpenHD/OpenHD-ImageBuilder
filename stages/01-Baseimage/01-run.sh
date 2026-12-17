@@ -38,7 +38,11 @@ if [[ "${OS}" != ubuntu-x86 ]] && [[ "${OS}" != debian-X20 ]]; then
     cat temp.img >> IMAGE.img
 
 
-    if [[ "${OS}" == radxa-debian-rock5a ]] || [[ "${OS}" == radxa-debian-rock5b ]] || [[ "${OS}" == radxa-debian-rock-cm3 ]] || [[ "${OS}" == radxa-debian-rock-cm3-core3566 ]]; then
+    if [[ "${OS}" == radxa-debian-rock3a ]]; then
+        # b25 uses GPT. Keep the existing root partition GUID and start sector.
+        sgdisk --move-second-header IMAGE.img
+        parted -s IMAGE.img resizepart "${ROOT_PART}" 100%
+    elif [[ "${OS}" == radxa-debian-rock5a ]] || [[ "${OS}" == radxa-debian-rock5b ]] || [[ "${OS}" == radxa-debian-rock-cm3 ]] || [[ "${OS}" == radxa-debian-rock-cm3-core3566 ]]; then
     echo "resize with parted"
     echo -e "x\ne\nd\nn\n\n\n\n\nw\ny\n" | sudo gdisk IMAGE.img
     sudo parted -s IMAGE.img resizepart ${ROOT_PART} 100%

@@ -25,6 +25,8 @@ fi
 display_args=()
 if [[ "${OPENHD_ZERO3W_DISPLAY:-false}" == true ]]; then
   display_args+=(--zero3w)
+elif [[ "$OS" == radxa-debian-rock3a && -d "$root/opt/rock3a-rk356x" ]]; then
+  display_args+=(--rock3a-b25)
 fi
 python3 "$assets/rockchip-mali-runtime.py" --root "${root:-/}" "${display_args[@]}"
 mkdir -p "$root/etc/qopenhd-rockchip" "$root/etc/systemd/system/openhd-video.service.d" \
@@ -56,6 +58,23 @@ EOF
   sed -i 's/^repaint-window=.*/repaint-window=4/' "$root/etc/qopenhd-rockchip/weston.ini"
 else
   rm -f "$zero3w_dropin"
+fi
+if [[ "$OS" == radxa-debian-rock3a && -d "$root/opt/rock3a-rk356x" ]]; then
+  # The headless b25 base has no desktop GPU driver. Use the private
+  # Weston runtime and keep the monitor on the tested 1080p60 timing.
+  sed -i '/^name=HDMI-A-1$/{n;s/^mode=preferred$/mode=1920x1080@60/;}' "$root/etc/qopenhd-rockchip/weston.ini"
+  mkdir -p "$root/etc/systemd/system/qopenhd.service.d"
+  cat > "$root/etc/systemd/system/qopenhd.service.d/40-rock3a-display.conf" <<'EOF'
+[Service]
+Environment=QOPENHD_CURSOR_AUTO_HIDE_DEFAULT=1
+Environment=LD_LIBRARY_PATH=/usr/local/lib/openhd-mpp
+EOF
+  test -s "$base/weston-9/drm-backend.so"
+  grep -aFq WESTON_OPENHD_CURSOR_PLANE "$base/weston-9/drm-backend.so"
+  grep -q '^mode=1920x1080@60$' "$root/etc/qopenhd-rockchip/weston.ini"
+  grep -q '^source_commit=5a50e008' "$base/build-info.txt"
+  cat "$base/build-info.txt"
+  echo 'ROCK 3A b25 verified with the independent cursor and 1080p60'
 fi
 install -D -m 0755 "$assets/openhd-boot-console.sh" "$root/usr/local/libexec/openhd-boot-console"
 cat > "$root/etc/systemd/system/openhd.service.d/20-boot-splash.conf" <<'EOF'
