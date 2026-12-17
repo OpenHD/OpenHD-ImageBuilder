@@ -302,8 +302,26 @@ run_update_mode(){
         exit 1
     fi
 
+    if [[ "$OS" == radxa-debian-rock3a && "${DISTRO:-}" == bullseye && "${OPENHD_LITE_IMAGE:-false}" != true ]]; then
+        bash "$SCRIPT_DIR/rock3a-rk356x-packages.sh" "$STAGE_WORK_DIR/mnt/opt/rock3a-rk356x"
+    fi
     log "Running update script inside chroot"
     on_chroot < "${update_script}"
+    if [[ "$OS" == radxa-debian-rock3a && "${DISTRO:-}" == bullseye && "${OPENHD_LITE_IMAGE:-false}" != true ]]; then
+        # Check the final rootfs before accepting it for upload.
+        local root="$STAGE_WORK_DIR/mnt"
+        local native="$root/usr/local/share/qopenhd-rockchip"
+        grep -q '^qopenhd-native-rk3566=' "$root/boot/openhd/image-components.txt"
+        grep -q '^distribution=bullseye$' "$native/build-info.txt"
+        grep -aFq WESTON_OPENHD_CURSOR_PLANE "$native/weston-9/drm-backend.so"
+        grep -q '^mode=1920x1080@60$' "$root/etc/qopenhd-rockchip/weston.ini"
+        test -f "$root/etc/qopenhd-rockchip/native-video-enabled"
+        test -s "$root/boot/initrd.img-5.10.160-radxa-rk356x"
+        test -s "$root/usr/local/lib/openhd-mpp/librockchip_mpp.so.0"
+        test -s "$native/mali/libmali.so.1"
+        cat "$native/build-info.txt"
+        echo 'ROCK 3A b25 verified with the independent cursor and 1080p60'
+    fi
 
     touch "${STAGE_WORK_DIR}/SKIP"
     unmount_image
@@ -326,7 +344,7 @@ export IMG_DATE="${IMG_DATE:-"$(date -d '+1 hour' +'%m-%d-%Y--%H-%M-%S')"}"
 
 BASE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export SCRIPT_DIR="${BASE_DIR}/scripts"
-export WORK_DIR="${BASE_DIR}/work-${IMAGE_TYPE}"
+export WORK_DIR="${BASE_DIR}/work-${IMAGE_TYPE}${IMAGE_WORK_SUFFIX:-}"
 export DEPLOY_DIR=${DEPLOY_DIR:-"${BASE_DIR}/deploy"}
 export LOG_FILE="${WORK_DIR}/build.log"
 
