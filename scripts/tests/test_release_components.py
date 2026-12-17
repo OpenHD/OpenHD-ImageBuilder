@@ -20,7 +20,10 @@ apt-cache() {
 }
 dpkg() { [[ "$2" == 2.0 && "$4" == 1.0 ]]; }
 apt-mark() { :; }
-apt-get() { printf 'INSTALL %s\n' "$*"; exit 77; }
+# openhd-userland is only taken if its package holds the Pi player
+apt-get() { [[ $2 == download ]] && return 0; printf 'INSTALL %s\n' "$*"; exit 77; }
+dpkg-deb() { :; }
+tar() { echo ./usr/local/bin/openhd_pi_vid; }
 export OPENHD_COMPONENT_CHANNEL=dev-release
 """
         # Reproduce an old base image whose source pin differs from the newest
@@ -69,13 +72,13 @@ export OPENHD_COMPONENT_CHANNEL=dev-release
         self.assertIn("No dev-release package indexed for openhd", result.stderr)
         self.assertNotIn("UNEXPECTED_INSTALL", result.stdout)
 
-    def test_beta_backend_wins_over_epoch_one_in_development_images(self):
+    def test_rc1_backend_wins_over_beta4_and_epoch_one_in_development_images(self):
         setup = r"""
 apt-cache() {
   case "$2" in
     openhd|openhd-x20)
       printf '%s | 1:4.2.366 | https://dl.cloudsmith.io/public/openhd/%s/deb/debian Packages\n' "$2" "$OPENHD_COMPONENT_CHANNEL"
-      printf '%s | 3.0-beta4-202611302125-9c2c2d37 | https://dl.cloudsmith.io/public/openhd/%s/deb/debian Packages\n' "$2" "$OPENHD_COMPONENT_CHANNEL"
+      printf '%s | 3.0-rc1-202611302125-9c2c2d37 | https://dl.cloudsmith.io/public/openhd/%s/deb/debian Packages\n' "$2" "$OPENHD_COMPONENT_CHANNEL"
       printf '%s | 3.0-beta4-202611282125-deadbeef | https://dl.cloudsmith.io/public/openhd/%s/deb/debian Packages\n' "$2" "$OPENHD_COMPONENT_CHANNEL"
       ;;
     *)
@@ -84,7 +87,10 @@ apt-cache() {
   esac
 }
 apt-mark() { :; }
-apt-get() { printf 'INSTALL %s\n' "$*"; exit 77; }
+# openhd-userland is only taken if its package holds the Pi player
+apt-get() { [[ $2 == download ]] && return 0; printf 'INSTALL %s\n' "$*"; exit 77; }
+dpkg-deb() { :; }
+tar() { echo ./usr/local/bin/openhd_pi_vid; }
 """
         script = (ROOT / "additionalFiles/install-current-components.sh").read_text()
         with tempfile.TemporaryDirectory() as fixture:
@@ -96,7 +102,7 @@ apt-get() { printf 'INSTALL %s\n' "$*"; exit 77; }
                         env = f"export OS={board} OPENHD_PACKAGE={package} OPENHD_COMPONENT_CHANNEL={channel}\n"
                         result = subprocess.run(["bash"], input=setup + env + script, text=True, capture_output=True)
                         self.assertEqual(result.returncode, 77, result.stderr)
-                        version = "3.0-beta4-202611302125-9c2c2d37" if channel == "dev-release" else "1:4.2.366"
+                        version = "3.0-rc1-202611302125-9c2c2d37" if channel == "dev-release" else "1:4.2.366"
                         self.assertIn(f"{package}={version}", result.stdout)
                         self.assertIn("openhd-sys-utils=1:4.2.10", result.stdout)
 
@@ -112,7 +118,10 @@ apt-cache() {
 dpkg() { [[ "$2" == 2.0 ]]; }
 dpkg-query() { [[ "$*" == *openhd-linux-pi* ]] && echo "install ok installed"; return 0; }
 apt-mark() { [[ $1 == showhold && $2 == openhd-linux-pi ]] && echo openhd-linux-pi; [[ $1 == hold ]] && echo "HOLD ${*:2}" >&2; return 0; }
-apt-get() { printf 'INSTALL %s\n' "$*"; exit 77; }
+# openhd-userland is only taken if its package holds the Pi player
+apt-get() { [[ $2 == download ]] && return 0; printf 'INSTALL %s\n' "$*"; exit 77; }
+dpkg-deb() { :; }
+tar() { echo ./usr/local/bin/openhd_pi_vid; }
 export OPENHD_COMPONENT_CHANNEL=dev-release OS=raspbian
 """
 
@@ -124,11 +133,11 @@ export OPENHD_COMPONENT_CHANNEL=dev-release OS=raspbian
             return subprocess.run(["bash"], input=self.setup + script, text=True, capture_output=True)
 
     def test_pins_win_over_newest_and_cover_every_pinned_package(self):
-        result = self.run_with_pins("openhd=1.5\nopenhd-sys-utils=1.5\nopen-hd-web-ui=1.5\nqopenhd=1.5\n"
+        result = self.run_with_pins("openhd=1.5\nopenhd-sys-utils=1.5\nopen-hd-web-ui=1.5\nqopenhd=1.5\nopenhd-userland=1.5\n"
                                     "openhd-linux-pi=1.5\ngst-openhd-plugins=1.5\n")
         self.assertEqual(result.returncode, 77, result.stderr)
         install = [line for line in result.stdout.splitlines() if line.startswith("INSTALL")][0]
-        for spec in ("openhd=1.5", "openhd-sys-utils=1.5", "open-hd-web-ui=1.5", "qopenhd=1.5",
+        for spec in ("openhd=1.5", "openhd-sys-utils=1.5", "open-hd-web-ui=1.5", "qopenhd=1.5", "openhd-userland=1.5",
                      "openhd-linux-pi=1.5", "gst-openhd-plugins=1.5"):
             self.assertIn(spec, install)
         self.assertNotIn("=2.0", install)
@@ -136,7 +145,7 @@ export OPENHD_COMPONENT_CHANNEL=dev-release OS=raspbian
     def test_extra_pin_outside_the_openhd_feeds_fails(self):
         self.setup = self.setup.replace("apt-cache() {", "apt-cache() {\n  [[ $2 == raspberrypi-kernel ]] && "
             "{ printf '%s | 1.5 | http://archive.raspberrypi.org/debian bullseye/main armhf Packages\\n' \"$2\"; return; }")
-        result = self.run_with_pins("openhd=1.5\nopenhd-sys-utils=1.5\nopen-hd-web-ui=1.5\nqopenhd=1.5\nraspberrypi-kernel=1.5\n")
+        result = self.run_with_pins("openhd=1.5\nopenhd-sys-utils=1.5\nopen-hd-web-ui=1.5\nqopenhd=1.5\nopenhd-userland=1.5\nraspberrypi-kernel=1.5\n")
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn("raspberrypi-kernel=1.5 is not in any OpenHD feed", result.stderr)
         self.assertNotIn("INSTALL", result.stdout)

@@ -94,15 +94,9 @@ fi
      if [[ "${RPI5:-false}" == "true" ]]; then
          touch /boot/openhd/rpi5.txt
      fi
-     # The account above is already configured. Raspberry Pi OS userconfig
-     # must not repeat first-boot user setup and reload SSH on every retry.
-     rm -f /boot/userconf.txt /boot/userconf /boot/firmware/userconf.txt /boot/firmware/userconf
-     systemctl disable userconfig.service 2>/dev/null || true
-     systemctl mask userconfig.service
+     bash /opt/additionalFiles/retire-rpi-firstboot.sh || exit 1
      cat /opt/additionalFiles/issue-new.txt >> /boot/issue.txt
      cp /usr/local/share/openhd_misc/initPi.sh /usr/local/bin/initPi.sh
-     # The image is already laid out for ImageWriter. Skip vendor repartitioning.
-     sed -Ei 's@(^|[[:space:]])init=/usr/lib/raspberrypi-sys-mods/firstboot([[:space:]]|$)@\1@' /boot/cmdline.txt
      #remove serial console
      sed -i /boot/cmdline.txt -e "s/console=ttyAMA0,[0-9]\+ //"
      sed -i /boot/cmdline.txt -e "s/console=serial0,[0-9]\+ //"
