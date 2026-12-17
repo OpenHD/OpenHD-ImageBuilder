@@ -28,6 +28,20 @@ if [[ "${OPENHD_LITE_IMAGE:-false}" != true && "${RPI5:-false}" != true && "${OS
   esac
   packages+=("$qopenhd_package")
 fi
+# The Pi 4 and CM4 FKMS decoder lives in openhd-userland. Some newer
+# epoch-numbered builds only ship fpv_video0.bin (H.264).
+if [[ $channel == dev-release && ${OS:-} == raspbian && ${RPI5:-false} != true && ${OPENHD_LITE_IMAGE:-false} != true ]]; then
+  packages+=(openhd-userland)
+fi
+userland_has_pi_player() (
+  set -e
+  local tmp
+  tmp=$(mktemp -d)
+  trap 'rm -rf -- "$tmp"' EXIT
+  cd "$tmp"
+  apt-get -qq download "openhd-userland=$1" >&2 || return 1
+  dpkg-deb --fsys-tarfile ./*.deb | tar -tf - | grep -Fx './usr/local/bin/openhd_pi_vid' >/dev/null
+)
 specs=()
 rk356x_camera_image=false
 case "${OS:-}" in
@@ -53,12 +67,16 @@ for package in "${packages[@]}"; do
   current_generation=""
   while read -r version; do
     if [[ -z "$newest" ]] || dpkg --compare-versions "$version" gt "$newest"; then
+      if [[ $package == openhd-userland ]] && ! userland_has_pi_player "$version"; then
+        continue
+      fi
       newest="$version"
     fi
     # The old epoch-1 packages sort above the current dated CI packages.
     if [[ $channel == dev-release ]]; then
       case "$package:${version#*:}" in
-        openhd:3.0-beta*|openhd-x20:3.0-beta*) ;;
+        openhd:3.0-rc*|openhd-x20:3.0-rc*|openhd:3.0-beta*|openhd-x20:3.0-beta*) ;;
+        qopenhd:3.0-rc*|qopenhd-native-rk3566:3.0-rc*|qopenhd-native-rk3588:3.0-rc*) ;;
         qopenhd-native-rk3566:3.0-alpha*) [[ $rk356x_camera_image == true ]] || continue ;;
         *) continue ;;
       esac
@@ -110,6 +128,15 @@ for spec in "${specs[@]}"; do
   expected="${spec#*=}"
   installed="$(dpkg-query -W -f='${Version}' "$package")"
   [[ "$installed" == "$expected" ]] || { echo "Component mismatch: $spec, installed $installed" >&2; exit 1; }
+  if [[ $package == openhd-userland ]]; then
+    # Older Pi SysUtils silently starts its H.264 pipeline for HEVC requests.
+    pi_sysutils=$(dpkg-query -W -f='${Version}' openhd-sys-utils)
+    dpkg --compare-versions "$pi_sysutils" ge '1:4.2.170' || {
+      echo "Pi HEVC requires openhd-sys-utils >= 1:4.2.170, found $pi_sysutils" >&2
+      exit 1
+    }
+    /usr/local/bin/openhd_pi_vid --supports-hevc
+  fi
   printf '%s=%s\n' "$package" "$installed" >> "$manifest"
 done
 cat "$manifest"
@@ -118,20 +145,29 @@ cp "$manifest" /boot/openhd/image-components.txt
 # the package list a release stage is pinned to. The builder copies it out of
 # the image (stages/03-Preconfiguration/99-run.sh).
 packages_list=/usr/share/openhd/image-packages.txt
-# Index files may be compressed (lz4, gz, …): apt finds and unpacks them.
-apt-get indextargets --format '$(FILENAME)' 'Identifier: Packages' | { grep '_public_openhd_' || true; } |
-  while IFS= read -r index; do /usr/lib/apt/apt-helper cat-file "$index"; done |
-  awk '/^Package: /{p=$2} /^Version: /{print p "=" $2}' | sort -u > /tmp/openhd-feed-packages.txt
-[[ -s /tmp/openhd-feed-packages.txt ]] || { echo "No OpenHD feed index found" >&2; exit 1; }
-dpkg-query -W -f='${db:Status-Abbrev}${Package}=${Version}\n' | awk '/^ii /{print substr($0, 4)}' | sort -u |
-  comm -12 - /tmp/openhd-feed-packages.txt > "$packages_list"
-rm -f /tmp/openhd-feed-packages.txt
-for spec in "${specs[@]}"; do
-  grep -qxF "$spec" "$packages_list" || printf '%s\n' "$spec" >> "$packages_list"
-done
-sort -u -o "$packages_list" "$packages_list"
-cp "$packages_list" /boot/openhd/image-packages.txt
-cp "$packages_list" /openhd_image_packages.txt
+write_packages_list() {
+  local feed=/tmp/openhd-feed-packages.txt spec
+  # Index files may be compressed (lz4, gz, …): apt finds and unpacks them.
+  apt-get indextargets --format '$(FILENAME)' 'Identifier: Packages' | { grep '_public_openhd_' || true; } |
+    while IFS= read -r index; do /usr/lib/apt/apt-helper cat-file "$index" || exit 1; done |
+    awk '/^Package: /{p=$2} /^Version: /{print p "=" $2}' | sort -u > "$feed" || return 1
+  [[ -s $feed ]] || { echo "No OpenHD feed index found" >&2; return 1; }
+  dpkg-query -W -f='${db:Status-Abbrev}${Package}=${Version}\n' | awk '/^ii /{print substr($0, 4)}' | sort -u |
+    comm -12 - "$feed" > "$packages_list" || return 1
+  rm -f "$feed"
+  for spec in "${specs[@]}"; do
+    grep -qxF "$spec" "$packages_list" || printf '%s\n' "$spec" >> "$packages_list" || return 1
+  done
+  sort -u -o "$packages_list" "$packages_list" &&
+    cp "$packages_list" /boot/openhd/image-packages.txt &&
+    cp "$packages_list" /openhd_image_packages.txt
+}
+if ! write_packages_list; then
+  # Only a pinned build depends on the list; other images are fine without it
+  rm -f "$packages_list" /boot/openhd/image-packages.txt /openhd_image_packages.txt /tmp/openhd-feed-packages.txt
+  [[ ! -f $pins_file ]] || { echo "Pinned build without a package list" >&2; exit 1; }
+  echo "WARNING: no package list for this image; no release stage can be cut from it" >&2
+fi
 if [[ -f /opt/additionalFiles/image-release ]]; then
   install -m 0644 /opt/additionalFiles/image-release /usr/share/openhd/image-release
   cp /usr/share/openhd/image-release /boot/openhd/image-release

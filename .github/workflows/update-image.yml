@@ -1,5 +1,10 @@
 name: New_Image_Workflow
-run-name: OpenHD ${{ inputs.version || '3.0-albatros-beta4' }} (${{ inputs.target || 'all' }})${{ inputs.igor_request && format(' igor {0}', inputs.igor_request) || '' }}
+# Two release paths share this workflow:
+#   FleetControl (default): pushes and runs started by hand. Named 3.0-albatros-…, staged and promoted on openhd.tech.
+#   Igor: runs with igor_request, version or components. Uploaded to Igor only; FleetControl and Spaces stay untouched.
+# Both write image-manifest, so Igor can cut a stage from a FleetControl run as well.
+# The FleetControl release name is set here and in IMAGE_RELEASE below.
+run-name: OpenHD ${{ inputs.version || ((inputs.igor_request || inputs.components) && '3.0.0') || '3.0-albatros-rc2' }} (${{ inputs.target || 'all' }})${{ inputs.igor_request && format(' igor {0}', inputs.igor_request) || '' }}
 
 on:
   workflow_dispatch:
@@ -27,8 +32,9 @@ on:
           - luckfox-pico-mini-nand
           - luckfox-pico-pro-max-nand
           - publish-pi
+          - publish-x21
       source_run:
-        description: Source image run for publish-pi, or OpenHD component run for orqa
+        description: Source image run for publish-pi or publish-x21, or OpenHD component run for orqa
         required: false
         type: string
       build_only:
@@ -62,7 +68,8 @@ on:
       - dev-release
 
 concurrency:
-  group: final-image-ci-${{ inputs.build_only && format('build-only-{0}-', github.ref) || '' }}${{ github.event_name == 'workflow_dispatch' && inputs.target || github.ref }}
+  # Igor runs have their own group: neither path cancels a run of the other
+  group: final-image-ci-${{ (inputs.igor_request || inputs.version || inputs.components) && format('igor-{0}-', inputs.igor_request || inputs.version || github.run_id) || '' }}${{ inputs.build_only && format('build-only-{0}-', github.ref) || '' }}${{ github.event_name == 'workflow_dispatch' && inputs.target || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -70,8 +77,9 @@ permissions:
   actions: read
 
 env:
-  # The release being worked on; pushes build 3.0.0-dev.<run>, Igor sets stages (3.0.0-rc1)
-  IMAGE_RELEASE: ${{ inputs.version || '3.0.0' }}
+  # Igor runs without a version are dev builds of 3.0.0 (3.0.0-dev.<run>)
+  IMAGE_RELEASE: ${{ inputs.version || ((inputs.igor_request || inputs.components) && '3.0.0') || '3.0-albatros-rc2' }}
+  IGOR_RUN: ${{ (inputs.igor_request || inputs.version || inputs.components) && 'true' || 'false' }}
   IGOR_CHANNEL: ${{ inputs.channel || 'nightly' }}
   IGOR_URL: ${{ vars.IGOR_URL || 'https://igor.openhdfpv.org' }}
   IMAGE_COMPONENTS: ${{ inputs.components }}
@@ -82,7 +90,7 @@ jobs:
   x86-openhd-os:
     name: Build OpenHD-OS on x86
     if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'x86'
-    uses: OpenHD/OpenHD-OS/.github/workflows/build.yml@40d7d6cee98bce8fdc1d5e6df5be2a90d49cd713
+    uses: OpenHD/OpenHD-OS/.github/workflows/build.yml@c3b013aa9e55fc2c38293e17f4b7b6fadb384ab0
     with:
       openhd_ref: dev-release
       qopenhd_ref: dev-release
@@ -97,11 +105,111 @@ jobs:
     secrets: inherit
 
   publish-existing-pi:
-    if: github.event_name == 'workflow_dispatch' && inputs.target == 'publish-pi' && !inputs.build_only
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'publish-pi' && !inputs.build_only && !inputs.igor_request && !inputs.version && !inputs.components
     uses: ./.github/workflows/publish-pi-image.yml
     with:
       source_run: ${{ inputs.source_run }}
     secrets: inherit
+
+  publish-pico-pro-max:
+    needs: luckfox-pico-images
+    if: github.ref == 'refs/heads/dev-release' && !inputs.build_only && !inputs.igor_request && !inputs.version && !inputs.components && (github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'luckfox')
+    uses: ./.github/workflows/publish-pico-pro-max.yml
+    with:
+      stage_only: ${{ github.event_name == 'push' || inputs.target == 'all' }}
+    secrets: inherit
+
+  publish-existing-x21:
+    if: github.ref == 'refs/heads/dev-release' && inputs.target == 'publish-x21' && !inputs.build_only && !inputs.igor_request && !inputs.version && !inputs.components
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Identify the published X21 firmware artifact
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.source_run }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          endpoint="repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN"
+          gh api "$endpoint" | jq -e --arg prefix "OpenHD $IMAGE_RELEASE (" '
+            .head_branch == "dev-release" and .path == ".github/workflows/update-image.yml"
+            and .status == "completed" and (.display_title | startswith($prefix))'
+          gh api "$endpoint/jobs?per_page=100" | jq -e '
+            any(.jobs[]; .name == "openhd-hardware-x21" and .conclusion == "success")'
+          artifact=$(gh api "$endpoint/artifacts?per_page=100" | jq -ec --arg prefix "firmware-x21b-$IMAGE_RELEASE-" '
+            [.artifacts[] | select((.expired | not) and (.name | startswith($prefix)) and (.name | endswith(".zip")))]
+            | select(length == 1) | .[0]')
+          echo "artifact=$(jq -er .name <<< "$artifact")" >> "$GITHUB_OUTPUT"
+          echo "digest=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$")) | ltrimstr("sha256:")' <<< "$artifact")" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.source_run }}
+          name: ${{ steps.source.outputs.artifact }}
+          path: published
+          skip-decompress: true
+      - name: Verify the firmware ZIP and upload it to OpenHD Spaces
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.DIGITALOCEAN_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.DIGITALOCEAN_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: us-east-1
+          FIRMWARE: ${{ steps.source.outputs.artifact }}
+          EXPECTED_SHA256: ${{ steps.source.outputs.digest }}
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(find published -type f)
+          test "${#files[@]}" -eq 1
+          if [[ "${files[0]}" != "published/$FIRMWARE" ]]; then
+            mv "${files[0]}" "published/$FIRMWARE"
+          fi
+          printf '%s  %s\n' "$EXPECTED_SHA256" "published/$FIRMWARE" | sha256sum --check
+          bash scripts/publish_x21_firmware_to_spaces.sh "published/$FIRMWARE" "$IMAGE_RELEASE"
+      - name: Activate the verified X21 USB ZIP in the signed-in developer catalog
+        env:
+          FLEETCONTROL_DEV_IMAGE_TOKEN: ${{ secrets.FLEETCONTROL_DEV_IMAGE_TOKEN }}
+          FIRMWARE: ${{ steps.source.outputs.artifact }}
+        run: |
+          set -euo pipefail
+          bash scripts/stage_x21_usb_firmware.sh "published/$FIRMWARE"
+          bash scripts/promote_dev_images.sh x21b
+
+  stage-x86:
+    needs: x86-openhd-os
+    if: github.ref == 'refs/heads/dev-release' && !inputs.build_only && !inputs.igor_request && !inputs.version && !inputs.components
+    runs-on: ubuntu-24.04
+    env:
+      IMAGE_TARGET: ${{ inputs.target }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: openhd-os-x86
+          path: deploy
+      - name: Stage x86 for ImageWriter
+        env:
+          FLEETCONTROL_DEV_IMAGE_TOKEN: ${{ secrets.FLEETCONTROL_DEV_IMAGE_TOKEN }}
+        run: |
+          set -euo pipefail
+          image="deploy/openhd-image-x86-${IMAGE_RELEASE}-$(date -u +'%Y-%m-%d-%H-%M-%S').img"
+          mv deploy/openhd-os-x86.img "$image"
+          bash scripts/publish_dev_image.sh x86 "$image"
+          if [[ "$IMAGE_TARGET" == x86 ]]; then
+            bash scripts/promote_dev_images.sh x86
+          fi
+
+  promote-rc-catalog:
+    name: Activate the complete RC in ImageWriter
+    needs: [supported-images, openhd-hardware-x21, full-images, stage-x86, publish-pico-pro-max]
+    if: github.ref == 'refs/heads/dev-release' && !inputs.build_only && !inputs.igor_request && !inputs.version && !inputs.components && (github.event_name == 'push' || inputs.target == 'all')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Replace the released platform entries together
+        env:
+          FLEETCONTROL_DEV_IMAGE_TOKEN: ${{ secrets.FLEETCONTROL_DEV_IMAGE_TOKEN }}
+        run: bash scripts/promote_dev_images.sh pi-bullseye radxa-zero3w x21b x21b-update x86 luckfox-pico-pro-max luckfox-pico-pro-max-nand
   # =========================================================================
   # 1. Fully Supported (Raspberry Pi)
   # =========================================================================
@@ -167,14 +275,14 @@ jobs:
           if-no-files-found: error
           retention-days: 90
       - name: Stage image on FleetControl
-        if: github.event_name == 'push' || (!inputs.build_only && (inputs.target == 'all' || inputs.target == 'supported'))
+        if: env.IGOR_RUN == 'false' && (github.event_name == 'push' || (!inputs.build_only && (inputs.target == 'all' || inputs.target == 'supported')))
         env:
           FLEETCONTROL_DEV_IMAGE_TOKEN: ${{ secrets.FLEETCONTROL_DEV_IMAGE_TOKEN }}
         run: bash scripts/publish_dev_image.sh "${{ matrix.target }}" "deploy/openhd-image-${{ matrix.target }}-${DT}.img"
       - name: Publish to Igor
-        # Igor is not needed for the rest of the run (FleetControl promotion, other jobs)
+        # A failed upload must not stop the other jobs
         continue-on-error: true
-        if: github.event_name == 'push' || !inputs.build_only
+        if: env.IGOR_RUN == 'true' && !inputs.build_only
         env:
           IGOR_TOKEN: ${{ secrets.IGOR_TOKEN }}
         run: |
@@ -309,17 +417,25 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Upload X21B USB firmware to OpenHD Spaces
+        if: github.ref == 'refs/heads/dev-release' && !inputs.build_only && env.IGOR_RUN == 'false'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.DIGITALOCEAN_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.DIGITALOCEAN_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: us-east-1
+        run: bash scripts/publish_x21_firmware_to_spaces.sh "x21-output/firmware-x21b-${DT}.zip" "$IMAGE_RELEASE"
+
       - name: Stage X21B firmware and update on FleetControl
-        if: github.ref == 'refs/heads/dev-release' && !inputs.build_only
+        if: github.ref == 'refs/heads/dev-release' && !inputs.build_only && env.IGOR_RUN == 'false'
         env:
           FLEETCONTROL_DEV_IMAGE_TOKEN: ${{ secrets.FLEETCONTROL_DEV_IMAGE_TOKEN }}
         run: |
           set -euo pipefail
-          bash scripts/publish_dev_image.sh x21b "x21-output/firmware-x21b-${DT}.zip" none
+          bash scripts/stage_x21_usb_firmware.sh "x21-output/firmware-x21b-${DT}.zip"
           bash scripts/publish_dev_image.sh x21b-update "x21-output/OpenHD-X21B-full-${DT}.ohd_base"
 
       - name: Promote completed X21B firmware and update
-        if: github.ref == 'refs/heads/dev-release' && !inputs.build_only
+        if: github.ref == 'refs/heads/dev-release' && !inputs.build_only && env.IGOR_RUN == 'false' && inputs.target == 'x21-update'
         env:
           FLEETCONTROL_DEV_IMAGE_TOKEN: ${{ secrets.FLEETCONTROL_DEV_IMAGE_TOKEN }}
         run: |
@@ -333,9 +449,9 @@ jobs:
             "https://openhd.tech/api/internal/dev-images/${GITHUB_RUN_ID}/promote"
 
       - name: Publish the X21B update to Igor
-        # Igor is not needed for the rest of the run (FleetControl promotion, other jobs)
+        # A failed upload must not stop the other jobs
         continue-on-error: true
-        if: github.event_name == 'push' || !inputs.build_only
+        if: env.IGOR_RUN == 'true' && !inputs.build_only
         env:
           IGOR_TOKEN: ${{ secrets.IGOR_TOKEN }}
         run: |
@@ -383,9 +499,9 @@ jobs:
           if-no-files-found: error
           retention-days: 90
       - name: Publish to Igor
-        # Igor is not needed for the rest of the run (FleetControl promotion, other jobs)
+        # A failed upload must not stop the other jobs
         continue-on-error: true
-        if: github.event_name == 'push' || !inputs.build_only
+        if: env.IGOR_RUN == 'true' && !inputs.build_only
         env:
           IGOR_TOKEN: ${{ secrets.IGOR_TOKEN }}
         run: |
@@ -576,13 +692,15 @@ jobs:
           path: image-packages/${{ matrix.target }}.txt
           if-no-files-found: error
           retention-days: 90
-      - name: Publish Zero 3W to the ImageWriter development catalog
-        if: matrix.target == 'radxa-zero3w' && !inputs.build_only
+      - name: Stage Zero 3W for the ImageWriter development catalog
+        if: matrix.target == 'radxa-zero3w' && !inputs.build_only && env.IGOR_RUN == 'false'
         env:
           FLEETCONTROL_DEV_IMAGE_TOKEN: ${{ secrets.FLEETCONTROL_DEV_IMAGE_TOKEN }}
+          IMAGE_TARGET: ${{ inputs.target }}
         run: |
           set -euo pipefail
           bash scripts/publish_dev_image.sh radxa-zero3w "deploy/openhd-image-radxa-zero3w-${DT}.img"
+          if [[ "$IMAGE_TARGET" != radxa-zero3w ]]; then exit 0; fi
           curl --fail-with-body --retry 5 --retry-all-errors \
             --request POST \
             --header "Authorization: Bearer ${FLEETCONTROL_DEV_IMAGE_TOKEN}" \
@@ -590,9 +708,9 @@ jobs:
             --data '{"platforms":["radxa-zero3w"]}' \
             "https://openhd.tech/api/internal/dev-images/${GITHUB_RUN_ID}/promote"
       - name: Publish to Igor
-        # Igor is not needed for the rest of the run (FleetControl promotion, other jobs)
+        # A failed upload must not stop the other jobs
         continue-on-error: true
-        if: github.event_name == 'push' || !inputs.build_only
+        if: env.IGOR_RUN == 'true' && !inputs.build_only
         env:
           IGOR_TOKEN: ${{ secrets.IGOR_TOKEN }}
         run: |
@@ -663,7 +781,7 @@ jobs:
 
   publish-pi-image:
     name: publish-pi-image
-    if: github.event_name == 'push' || (!inputs.build_only && (inputs.target == 'all' || inputs.target == 'supported'))
+    if: inputs.target == 'supported' && !inputs.build_only && !inputs.igor_request && !inputs.version && !inputs.components
     needs:
       - supported-images
     runs-on: ubuntu-24.04
@@ -688,6 +806,8 @@ jobs:
   # =========================================================================
   image-manifest:
     name: image-manifest
+    # Only a pinned build depends on it; it must not fail a FleetControl run
+    continue-on-error: ${{ !inputs.components }}
     needs: [supported-images, openhd-hardware-x20, full-images]
     if: always() && !cancelled()
     runs-on: ubuntu-24.04
