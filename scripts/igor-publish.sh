@@ -70,6 +70,61 @@ unpack() {
   esac
 }
 
+# One part: cut out, checked and sent; storage refuses it if the checksum does not fit. A part that fails or stalls
+# is sent again with a new permission, the others are not affected.
+send_part() ( # path file size number dir
+  set -euo pipefail
+  part="$5/$4"
+  trap 'rm -f "$part"' EXIT
+  dd if="$2" of="$part" bs="$3" skip=$(($4 - 1)) count=1 iflag=fullblock status=none
+  sha=$(sha256sum <"$part" | cut -d' ' -f1)
+  for try in 1 2 3 4 5; do
+    if permission=$(api "$1/parts/$4" "{\"sha256\":\"$sha\"}"); then
+      headers=()
+      while IFS= read -r h; do headers+=(-H "$h"); done < <(jq -r '.headers | to_entries[] | "\(.key): \(.value)"' <<<"$permission")
+      if curl -sS --fail-with-body --connect-timeout 30 --speed-limit 1024 --speed-time 60 -H 'Content-Type:' "${headers[@]}" \
+          -D "$part.headers" -o "$part.answer" -T "$part" "$(jq -er .url <<<"$permission")"; then
+        etag=$(tr -d '\r' <"$part.headers" | sed -n 's/^[Ee][Tt][Aa][Gg]: *//p' | tail -1)
+        [ -n "$etag" ] || { echo "Storage did not confirm part $4" >&2; exit 1; }
+        jq -n --arg etag "$etag" --arg sha256 "$sha" '{$etag, $sha256}' >"$part.done"
+        mv "$part.done" "$5/$4.json"
+        exit 0
+      fi
+      [ ! -s "$part.answer" ] || { head -c 500 "$part.answer"; echo; } >&2
+    fi
+    [ "$try" = 5 ] || { echo "Part $4 failed, trying again ($try)" >&2; sleep $((try * 5)); }
+  done
+  echo "Part $4 could not be uploaded" >&2
+  exit 1
+)
+
+in_parts() ( # path file size count
+  set -euo pipefail
+  dir=$(mktemp -d) n=0 finished=0 said=0 began=$SECONDS name=$(basename "$2")
+  trap 'rm -rf "$dir"' EXIT
+  while [ "$finished" -lt "$4" ]; do
+    while [ "$n" -lt "$4" ] && [ "$(jobs -rp | wc -l)" -lt "${IGOR_PARALLEL:-4}" ]; do
+      n=$((n + 1))
+      { send_part "$1" "$2" "$3" "$n" "$dir" || touch "$dir/failed"; } &
+    done
+    wait -n || true
+    running=$(jobs -rp | wc -l)
+    # What counts are the parts storage confirmed, not which job ended
+    finished=$(find "$dir" -name '*.json' | wc -l)
+    if [ -e "$dir/failed" ] || { [ "$running" = 0 ] && [ "$n" = "$4" ] && [ "$finished" -lt "$4" ]; }; then
+      wait
+      echo "$name: upload failed" >&2
+      exit 1
+    fi
+    percent=$((finished * 100 / $4))
+    if [ $((percent / 10)) -gt "$said" ]; then
+      said=$((percent / 10))
+      echo "$name: $percent % after $((SECONDS - began)) s" >&2
+    fi
+  done
+  api "$1/finish" "$(for ((n = 1; n <= $4; n++)); do cat "$dir/$n.json"; done | jq -sc '{parts: .}')"
+)
+
 build_url=''
 [ -z "${GITHUB_RUN_ID:-}" ] || [ -z "${GITHUB_REPOSITORY:-}" ] || build_url="${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY:-unknown}/actions/runs/$GITHUB_RUN_ID"
 answer=$(api '' "$(jq -n --arg v "$version" --arg c "$channel" --arg s "${GITHUB_SHA:-}" --arg b "$build_url" --arg build "$build" --arg branch "$branch" \
@@ -88,9 +143,13 @@ for i in "${!files[@]}"; do
     --argjson extractSize "$(tr -d ' ' <"$tmp/size")" --arg extractSha256 "$(cat "$tmp/sha")" --arg name "${name:-$file}" \
     --arg description "$description" --arg icon "$icon" --arg category "$category" --arg initFormat "$init" \
     --arg device "${devices[$i]}" --arg kind "${kinds[$i]}" --arg build "$build" \
-    '$ARGS.named | if .device == "" then del(.device) else . end | if .build == "" then del(.build) else . end')") || { echo "$answer" >&2; exit 1; }
+    '$ARGS.named + {parts: true} | if .device == "" then del(.device) else . end | if .build == "" then del(.build) else . end')") || { echo "$answer" >&2; exit 1; }
   own+=("$(jq -er .file.id <<<"$answer")")
   rm -r "$tmp"
+  if [ "$(jq -r '.partSize // 0' <<<"$answer")" -gt 0 ]; then
+    in_parts "/$id/files/${own[-1]}" "$f" "$(jq -r .partSize <<<"$answer")" "$(jq -r .parts <<<"$answer")"
+    continue
+  fi
   headers=()
   while IFS= read -r h; do headers+=(-H "$h"); done < <(jq -r '.upload.headers | to_entries[] | "\(.key): \(.value)"' <<<"$answer")
   echo "$file: uploading" >&2
