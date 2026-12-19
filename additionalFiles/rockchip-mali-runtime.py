@@ -56,10 +56,12 @@ def download(url):
             time.sleep(2)
 
 
-def install(root, cache=None, *, zero3w=False):
+def install(root, cache=None, *, zero3w=False, rock3a_b25=False):
     root = Path(root)
     status = (root / 'var/lib/dpkg/status').read_text()
     driver = select_driver(status, zero3w=zero3w)
+    if rock3a_b25 and driver is None:
+        driver = "bifrost-g52-g13p0"
     dest = root / 'usr/local/share/qopenhd-rockchip/mali'
     dest.mkdir(parents=True, exist_ok=True)
     if driver is None:
@@ -102,5 +104,6 @@ if __name__ == '__main__':
     parser.add_argument('--root', default='/')
     parser.add_argument('--cache')
     parser.add_argument('--zero3w', action='store_true')
+    parser.add_argument('--rock3a-b25', action='store_true')
     args = parser.parse_args()
-    install(args.root, args.cache, zero3w=args.zero3w)
+    install(args.root, args.cache, zero3w=args.zero3w, rock3a_b25=args.rock3a_b25)

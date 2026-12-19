@@ -1,9 +1,10 @@
-BASE_IMAGE_URL="https://github.com/radxa-build/rock-3a/releases/download/rsdk-r2"
-BASE_IMAGE="rock-3a_bookworm_kde_r2.output_512.img.xz"
-BASE_IMAGE_SHA512="112fa64c6b053c9b69603acc2edc84be7d25fa28932eca0b9d2ec0f0c8b65ee09b98e85188bd6668ab107f03d76f67fa82c53aed85b718a91a2b51592ada3a29"
+BASE_IMAGE_URL="https://github.com/radxa-build/rock-3a/releases/download/b25"
+BASE_IMAGE="rock-3a_debian_bullseye_cli_b25.img.xz"
+BASE_IMAGE_SHA512="2ea10c8e13a57feaa3f45d247ee597eb393b4c0ef24e3337fcd374c6191abce85b316e2de1e510bbf8c1c06430762370d7acd43f1b71d8256fa20d47605dc710"
+IMAGE_WORK_SUFFIX="-bullseye-b25"
 OS="radxa-debian-rock3a"
 QOPENHD_PACKAGE="qopenhd-native-rk3566"
-DISTRO="bookworm"
+DISTRO="bullseye"
 HAVE_BOOT_PART=false
 HAVE_CONF_PART=true
 CONF_PART=1

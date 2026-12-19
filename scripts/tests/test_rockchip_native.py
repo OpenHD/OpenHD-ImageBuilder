@@ -171,6 +171,29 @@ printf '%s\\n' "$_CONFIG"
             mali.select_driver('Package: libmali-valhall-g610-g99p0-x11-gbm\nStatus: install ok installed\n')
         self.assertIsNone(mali.select_driver('Package: libegl-mesa0\nStatus: install ok installed\n'))
 
+    def test_rock3a_b25_display(self):
+        recipe = (ROOT / 'images/radxa-rock3a_base').read_text()
+        self.assertIn('rock-3a_debian_bullseye_cli_b25.img.xz', recipe)
+        self.assertIn('DISTRO="bullseye"', recipe)
+        self.assertIn('QOPENHD_PACKAGE="qopenhd-native-rk3566"', recipe)
+        mali = module('rockchip-mali-runtime')
+        with tempfile.TemporaryDirectory() as fixture:
+            root = Path(fixture)
+            status = root / 'var/lib/dpkg/status'
+            status.parent.mkdir(parents=True)
+            status.write_text('')
+            with self.assertRaises(ValueError):
+                mali.install(root)
+            urls = []
+            def capture_download(url):
+                urls.append(url)
+                return b'invalid test driver'
+            mali.download = capture_download
+            with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
+                mali.install(root, rock3a_b25=True)
+            self.assertTrue(urls[0].endswith(mali.DRIVERS['bifrost-g52-g13p0'][0]))
+            self.assertFalse((root / 'usr/local/share/qopenhd-rockchip/mali/libmali.so.1').exists())
+
     def test_zero3w_uses_the_tested_g52_runtime(self):
         mali = module('rockchip-mali-runtime')
         status = 'Package: libmali-bifrost-g52-g2p0-x11-gbm\nStatus: install ok installed\n'

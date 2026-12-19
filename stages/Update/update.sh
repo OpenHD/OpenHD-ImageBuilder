@@ -906,6 +906,9 @@ else
   ensure_openhd_user
 fi
 
+if [[ "$OS" == radxa-debian-rock3a && "${DISTRO:-}" == bullseye && "${OPENHD_LITE_IMAGE:-false}" != true ]]; then
+  bash /opt/additionalFiles/setup-rock3a-b25.sh
+fi
 bash /opt/additionalFiles/install-current-components.sh
 
 bash /opt/additionalFiles/prepare-devourer-image.sh
