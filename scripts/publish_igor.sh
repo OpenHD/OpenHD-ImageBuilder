@@ -9,11 +9,14 @@ if [[ -z "${IGOR_TOKEN:-}" ]]; then
   echo "::notice::IGOR_TOKEN is not set, ${file##*/} is not sent to Igor"
   exit 0
 fi
+# The jobs carry on when this fails, so the run has to say it
+trap 'status=$?; [[ $status == 0 ]] || echo "::error title=Not in Igor::${file##*/} was built but not published to Igor (exit $status)"' EXIT
 export IGOR_URL="${IGOR_URL:-https://igor.openhdfpv.org}"
 test -s "$file"
 if [[ $kind == image && $file == *.img ]]; then
   # build.sh runs as root; xz needs to replace the file
-  [[ -O "$file" ]] || sudo chown "$(id -u)" "$file"
+  # Group as well: xz keeps it, and warns with exit code 2 where it may not
+  [[ -O "$file" && -G "$file" ]] || sudo chown "$(id -u):$(id -g)" "$file"
   [[ -O "$(dirname "$file")" ]] || [[ -w "$(dirname "$file")" ]] || sudo chown "$(id -u)" "$(dirname "$file")"
   xz -T0 -6 -f "$file"
   file="$file.xz"
