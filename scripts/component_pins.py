@@ -79,7 +79,11 @@ def pins_for(components: str, target: str) -> list[str]:
 
 
 def write(target: str, output: Path) -> None:
-    components = os.environ.get("IMAGE_COMPONENTS", "").strip()
+    raw = os.environ.get("IMAGE_COMPONENTS", "")
+    components = raw.strip()
+    if raw and not components:
+        # The workflow counts any input as a pinned build; it must not quietly get the newest packages
+        raise ValueError("IMAGE_COMPONENTS holds only whitespace")
     if not components:
         output.unlink(missing_ok=True)
         print(f"{target}: newest packages of the channel")

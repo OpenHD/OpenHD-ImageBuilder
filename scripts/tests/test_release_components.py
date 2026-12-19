@@ -9,6 +9,23 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 
 
+PI_USERLAND_APT = r"""
+# Emulate the userland download used to check the Pi FKMS player.
+apt-get() {
+  if [[ "$1 $2" == '-qq download' && "$3" == openhd-userland=* ]]; then
+    mkdir -p pkg/DEBIAN pkg/usr/local/bin
+    printf '%s\n' 'Package: openhd-userland' "Version: ${3#*=}" 'Architecture: armhf' \
+      'Maintainer: Test <test@example.org>' 'Description: FKMS fixture' > pkg/DEBIAN/control
+    touch pkg/usr/local/bin/openhd_pi_vid
+    dpkg-deb --build pkg userland.deb >/dev/null
+    return
+  fi
+  printf 'INSTALL %s\n' "$*"
+  exit 77
+}
+"""
+
+
 class ComponentSelectionTests(unittest.TestCase):
     def test_board_packages_select_newest_development_version(self):
         # Shell functions replace APT/dpkg; stop before any filesystem writes.
@@ -20,10 +37,7 @@ apt-cache() {
 }
 dpkg() { [[ "$2" == 2.0 && "$4" == 1.0 ]]; }
 apt-mark() { :; }
-# openhd-userland is only taken if its package holds the Pi player
-apt-get() { [[ $2 == download ]] && return 0; printf 'INSTALL %s\n' "$*"; exit 77; }
-dpkg-deb() { :; }
-tar() { echo ./usr/local/bin/openhd_pi_vid; }
+""" + PI_USERLAND_APT + r"""
 export OPENHD_COMPONENT_CHANNEL=dev-release
 """
         # Reproduce an old base image whose source pin differs from the newest
@@ -47,6 +61,8 @@ export OPENHD_COMPONENT_CHANNEL=dev-release
                 env = f"export OS={board} OPENHD_LITE_IMAGE={str(lite).lower()}\n"
                 result = subprocess.run(["bash"], input=setup + env + script, text=True, capture_output=True)
                 self.assertEqual(result.returncode, 77, result.stderr)
+                if board == "raspbian":
+                    self.assertIn("openhd-userland=2.0", result.stdout)
                 self.assertIn("openhd=2.0", result.stdout)
                 self.assertIn("open-hd-web-ui=2.0", result.stdout)
                 self.assertNotIn("=9.0", result.stdout)
@@ -87,11 +103,7 @@ apt-cache() {
   esac
 }
 apt-mark() { :; }
-# openhd-userland is only taken if its package holds the Pi player
-apt-get() { [[ $2 == download ]] && return 0; printf 'INSTALL %s\n' "$*"; exit 77; }
-dpkg-deb() { :; }
-tar() { echo ./usr/local/bin/openhd_pi_vid; }
-"""
+""" + PI_USERLAND_APT
         script = (ROOT / "additionalFiles/install-current-components.sh").read_text()
         with tempfile.TemporaryDirectory() as fixture:
             script = script.replace("/opt/additionalFiles", fixture)

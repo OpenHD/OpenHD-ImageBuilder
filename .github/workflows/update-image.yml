@@ -102,6 +102,8 @@ jobs:
     uses: ./.github/workflows/luckfox-images.yml
     with:
       target: ${{ startsWith(inputs.target, 'luckfox-pico-') && inputs.target || 'all' }}
+      # Igor runs leave OpenHD Spaces untouched
+      publish_base: ${{ !inputs.igor_request && !inputs.version && !inputs.components }}
     secrets: inherit
 
   publish-existing-pi:
@@ -454,10 +456,13 @@ jobs:
             --data '{"platforms":["x21b","x21b-update"]}' \
             "https://openhd.tech/api/internal/dev-images/${GITHUB_RUN_ID}/promote"
 
+      - name: X21B is not part of pinned builds
+        if: env.IGOR_RUN == 'true' && inputs.components
+        run: echo "::warning::X21B is not built from the package list yet; its update is not sent to Igor"
       - name: Publish the X21B update to Igor
-        # A failed upload must not stop the other jobs
+        # A failed upload must not stop the other jobs; X21B is not pinned yet, so pinned builds leave it out
         continue-on-error: true
-        if: env.IGOR_RUN == 'true' && !inputs.build_only
+        if: env.IGOR_RUN == 'true' && !inputs.build_only && !inputs.components
         env:
           IGOR_TOKEN: ${{ secrets.IGOR_TOKEN }}
         run: |

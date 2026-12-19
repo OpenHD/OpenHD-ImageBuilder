@@ -60,5 +60,12 @@ class ComponentPinsTests(unittest.TestCase):
             self.assertEqual(component_pins.main(["write", "--target", "x20", "--output", os.devnull]), 1)
 
 
+class WhitespaceComponentsTests(unittest.TestCase):
+    def test_whitespace_only_components_fail(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"IMAGE_COMPONENTS": "  \n"}):
+            with self.assertRaises(ValueError):
+                component_pins.write("x20", Path(tmp) / "component-pins.txt")
+
+
 if __name__ == "__main__":
     unittest.main()

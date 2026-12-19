@@ -5,7 +5,8 @@ Full ROCK 5 and ROCK 3 family recipes now select the native QOpenHD packages:
 | Image family | Package | Native graphics selection |
 | --- | --- | --- |
 | ROCK 5A/5B and the existing CM5 full recipe | `qopenhd-native-rk3588` | Matching G610 Mali DDK, or image-provided Mesa |
-| ROCK 3A and CM3/core3566 full recipes | `qopenhd-native-rk3566` | Matching G52 Mali DDK, or image-provided Mesa |
+| ROCK 3A Bullseye CLI b25 | `qopenhd-native-rk3566` | Private G52 g13p0 Wayland/GBM and Weston 9 with a separate cursor plane |
+| CM3/core3566 full recipes | `qopenhd-native-rk3566` | Matching G52 Mali DDK, or image-provided Mesa |
 | ZERO 3W full recipe | `qopenhd-native-rk3566` | Private G52 g13p0 Wayland/GBM, with a software-rendered Qt HUD |
 
 The full matrix currently builds ROCK 5A, ROCK 5B, ROCK 3A and ZERO 3W.
@@ -32,6 +33,14 @@ G52/G610 runtime, downloads the pinned Wayland library, verifies its
 SHA256 and retains the upstream license/provenance. Private EGL/GBM libraries
 stay under the QOpenHD runtime. A Mesa image keeps its own graphics stack;
 unknown proprietary drivers fail instead of receiving a guessed GPU/DDK.
+
+The ROCK 3A full image uses the Radxa b25 CLI base and preserves its GPT,
+bootloader and configuration volume. ImageBuilder verifies the pinned Zero 3W
+base and extracts the RK356x kernel, headers, MPP, RGA and camera service
+packages. The active kernel is `5.10.160-radxa-rk356x`. The stock b25 kernel
+remains available as a fallback. The HDMI default is 1920x1080 at 60 Hz.
+The launcher selects the independent cursor for a single connected display.
+ImageWriter and SysUtils still select Air or Ground mode.
 
 The Zero 3W recipe selects the tested G52 g13p0 runtime for Weston to import
 linear NV12 from MPP. Its QOpenHD service uses Qt's software renderer for the
