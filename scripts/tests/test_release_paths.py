@@ -83,8 +83,8 @@ class ReleaseNameTests(unittest.TestCase):
             return result, name.read_text().strip() if name.exists() else None
 
     def test_fleetcontrol_name_is_kept(self):
-        result, name = self.prepare(IMAGE_RELEASE="3.0-albatros-rc2", IGOR_RUN="false", IGOR_CHANNEL="nightly")
-        self.assertEqual((result.returncode, name), (0, "OpenHD-3.0-albatros-rc2"), result.stderr)
+        result, name = self.prepare(IMAGE_RELEASE="3.0-albatros-rc3", IGOR_RUN="false", IGOR_CHANNEL="nightly")
+        self.assertEqual((result.returncode, name), (0, "OpenHD-3.0-albatros-rc3"), result.stderr)
 
     def test_igor_names(self):
         for channel, version, expected in (("nightly", "3.0.0", "OpenHD-3.0.0-dev.7"),
@@ -95,7 +95,7 @@ class ReleaseNameTests(unittest.TestCase):
                 self.assertEqual((result.returncode, name), (0, expected), result.stderr)
 
     def test_stage_channel_without_igor_fails(self):
-        result, name = self.prepare(IMAGE_RELEASE="3.0-albatros-rc2", IGOR_RUN="false", IGOR_CHANNEL="release")
+        result, name = self.prepare(IMAGE_RELEASE="3.0-albatros-rc3", IGOR_RUN="false", IGOR_CHANNEL="release")
         self.assertEqual((result.returncode, name), (1, None))
 
 

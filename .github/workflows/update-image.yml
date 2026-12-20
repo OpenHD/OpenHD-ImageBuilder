@@ -4,7 +4,7 @@ name: New_Image_Workflow
 #   Igor: runs with igor_request, version or components. Uploaded to Igor only; FleetControl and Spaces stay untouched.
 # Both write image-manifest, so Igor can cut a stage from a FleetControl run as well.
 # The FleetControl release name is set here and in IMAGE_RELEASE below.
-run-name: OpenHD ${{ inputs.version || ((inputs.igor_request || inputs.components) && '3.0.0') || '3.0-albatros-rc2' }} (${{ inputs.target || 'all' }})${{ inputs.igor_request && format(' igor {0}', inputs.igor_request) || '' }}
+run-name: OpenHD ${{ inputs.version || ((inputs.igor_request || inputs.components) && '3.0.0') || '3.0-albatros-rc3' }} (${{ inputs.target || 'all' }})${{ inputs.igor_request && format(' igor {0}', inputs.igor_request) || '' }}
 
 on:
   workflow_dispatch:
@@ -78,7 +78,7 @@ permissions:
 
 env:
   # Igor runs without a version are dev builds of 3.0.0 (3.0.0-dev.<run>)
-  IMAGE_RELEASE: ${{ inputs.version || ((inputs.igor_request || inputs.components) && '3.0.0') || '3.0-albatros-rc2' }}
+  IMAGE_RELEASE: ${{ inputs.version || ((inputs.igor_request || inputs.components) && '3.0.0') || '3.0-albatros-rc3' }}
   IGOR_RUN: ${{ (inputs.igor_request || inputs.version || inputs.components) && 'true' || 'false' }}
   IGOR_CHANNEL: ${{ inputs.channel || 'nightly' }}
   IGOR_URL: ${{ vars.IGOR_URL || 'https://igor.openhdfpv.org' }}

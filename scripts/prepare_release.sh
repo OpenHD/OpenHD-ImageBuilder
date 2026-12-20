@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Sets the version written into the image and the name of its files. Run in the "Prepare" step of each image job.
-# Without Igor (IGOR_RUN is not true) the name is IMAGE_RELEASE as it stands, e.g. 3.0-albatros-rc2. For Igor:
+# Without Igor (IGOR_RUN is not true) the name is IMAGE_RELEASE as it stands, e.g. 3.0-albatros-rc3. For Igor:
 #   testing: exactly the version Igor asked for (a stage such as 3.0.0-rc1)
 #   release: exactly the final version (3.0.0), rebuilt with the packages of the last release candidate
 #   nightly: the version with -dev.<run number>, so dev images never look like a release
