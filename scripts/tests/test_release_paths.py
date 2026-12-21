@@ -86,6 +86,10 @@ class ReleaseNameTests(unittest.TestCase):
         result, name = self.prepare(IMAGE_RELEASE="3.0-albatros-rc3", IGOR_RUN="false", IGOR_CHANNEL="nightly")
         self.assertEqual((result.returncode, name), (0, "OpenHD-3.0-albatros-rc3"), result.stderr)
 
+    def test_fractional_candidate(self):
+        result, name = self.prepare(IMAGE_RELEASE="3.0-albatros-rc3.5", IGOR_RUN="false")
+        self.assertEqual((result.returncode, name), (0, "OpenHD-3.0-albatros-rc3.5"), result.stderr)
+
     def test_igor_names(self):
         for channel, version, expected in (("nightly", "3.0.0", "OpenHD-3.0.0-dev.7"),
                                            ("testing", "3.0.0-rc3", "OpenHD-3.0.0-rc3"),

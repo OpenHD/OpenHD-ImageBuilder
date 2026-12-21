@@ -3,7 +3,7 @@ set -euo pipefail
 
 firmware="${1:?X21 USB firmware ZIP is required}"
 release="${2:?release identifier is required}"
-[[ "$release" =~ ^[0-9]+\.[0-9]+-albatros-rc[0-9]+$ ]]
+[[ "$release" =~ ^[0-9]+\.[0-9]+-albatros-rc[0-9]+([.][0-9]+)?$ ]]
 [[ "${firmware##*/}" == "firmware-x21b-$release-"*.zip ]]
 unzip -tq "$firmware"
 entries=$(unzip -Z1 "$firmware")
