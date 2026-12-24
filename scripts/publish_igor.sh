@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
 # Hands a built file to Igor: publish_igor.sh DEVICE image|update FILE
-# Images are compressed first. Without IGOR_TOKEN nothing happens, so forks and older setups keep working.
+# Images are compressed first. Without IGOR_TOKEN a dev build is not sent, so forks and older setups keep working; a release stage fails.
 set -euo pipefail
 device="${1:?device slug, see https://igor.openhdfpv.org/api/devices}"
 kind="${2:?image or update}"
 file="${3:?file}"
 if [[ -z "${IGOR_TOKEN:-}" ]]; then
+  if [[ "${IGOR_CHANNEL:-nightly}" != nightly ]]; then
+    echo "::error title=Not in Igor::IGOR_TOKEN is not set: ${file##*/} belongs to a release stage and cannot be sent to Igor"
+    exit 1
+  fi
   echo "::notice::IGOR_TOKEN is not set, ${file##*/} is not sent to Igor"
   exit 0
 fi

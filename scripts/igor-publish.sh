@@ -158,7 +158,12 @@ done
 
 if $publish; then
   answer=$(api "/$id/publish" "$(printf '%s\n' "${own[@]}" | jq -R . | jq -sc '{files: map(select(. != ""))}')") || { echo "$answer" >&2; exit 1; }
-  echo "Published $version to ${channel,,}" >&2
+  if [ "$(jq -r '.status // "PUBLISHED"' <<<"$answer")" = DRAFT ]; then
+    # A stage started from Igor: it goes out once the whole build is through, the final version when a person says so
+    echo "Uploaded $version; Igor holds it back until the build is complete" >&2
+  else
+    echo "Published $version to ${channel,,}" >&2
+  fi
 else
   echo "Uploaded to draft $version" >&2
 fi
