@@ -63,6 +63,10 @@ on:
         description: 'Package list to rebuild from (image-manifest.json of a run, Igor fills it in); empty = newest packages'
         required: false
         type: string
+      commit:
+        description: 'Commit of this repository the images are built from (Igor fills it in for a release stage); empty = the branch'
+        required: false
+        type: string
   push:
     branches:
       - dev-release
@@ -83,22 +87,132 @@ env:
   IGOR_CHANNEL: ${{ inputs.channel || 'nightly' }}
   IGOR_URL: ${{ vars.IGOR_URL || 'https://igor.openhdfpv.org' }}
   IMAGE_COMPONENTS: ${{ inputs.components }}
+  # What the images are built from; the commit of the workflow unless a stage names another
+  SOURCE_COMMIT: ${{ inputs.commit || github.sha }}
   BRANCH: dev-release
   X21_COMPONENT_BASE_URL: https://dl.cloudsmith.io/public/openhd/dev-release/raw/files
 
 jobs:
+  # x86 is built from sources, not from packages: its "package list" names their commits (repository=commit), so a
+  # release stage gets the same ones. Inline, because a stage checks out an older commit of this repository.
+  x86-sources:
+    name: x86-sources
+    if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'x86'
+    runs-on: ubuntu-24.04
+    outputs:
+      build: ${{ steps.sources.outputs.build }}
+      openhd: ${{ steps.sources.outputs.openhd }}
+      qopenhd: ${{ steps.sources.outputs.qopenhd }}
+      sysutils: ${{ steps.sources.outputs.sysutils }}
+      list: ${{ steps.sources.outputs.list }}
+    steps:
+      - name: Choose the commits
+        id: sources
+        env:
+          IMAGE_TARGET: ${{ inputs.target }}
+          # The same as in x86-openhd-os below
+          OPENHD_OS: c3b013aa9e55fc2c38293e17f4b7b6fadb384ab0
+        run: |
+          set -euo pipefail
+          declare -A repos=([openhd]=OpenHD [qopenhd]=QOpenHD [sysutils]=OpenHD-SysUtils) commits=()
+          if [[ -n "$IMAGE_COMPONENTS" ]]; then
+            pinned=$(jq -r '(.images // .).x86 // [] | .[]' <<< "$IMAGE_COMPONENTS")
+            if [[ -z "$pinned" ]]; then
+              if [[ "$IMAGE_TARGET" == x86 ]]; then
+                echo "::error::The pinned run has no source list for x86: this image cannot be rebuilt from it"
+                exit 1
+              fi
+              echo "::warning::The pinned run has no source list for x86; this build leaves it out"
+              echo "build=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            for name in "${!repos[@]}"; do
+              commits[$name]=$(sed -n "s/^$name=//p" <<< "$pinned")
+              [[ "${commits[$name]}" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::The x86 list of the pinned run has no commit for $name"; exit 1; }
+            done
+            recipe=$(sed -n 's/^openhd-os=//p' <<< "$pinned")
+            if [[ "$recipe" != "$OPENHD_OS" ]]; then
+              # The workflow of another repository can only be named by a fixed commit
+              echo "::error::OpenHD-OS changed since the pinned run (${recipe:-unknown} there, $OPENHD_OS now): x86 cannot be built the way it was tested"
+              exit 1
+            fi
+          else
+            for name in "${!repos[@]}"; do
+              commits[$name]=$(git ls-remote "https://github.com/OpenHD/${repos[$name]}" refs/heads/dev-release | cut -f1) || true
+              if ! [[ "${commits[$name]}" =~ ^[0-9a-f]{40}$ ]]; then
+                # The image matters more than its list: without one, Igor cannot rebuild x86 from this run
+                echo "::warning::Could not look up dev-release of ${repos[$name]}; x86 is built without a source list"
+                printf '%s\n' build=true openhd=dev-release qopenhd=dev-release sysutils=dev-release >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+            done
+          fi
+          {
+            echo "build=true"
+            for name in "${!repos[@]}"; do echo "$name=${commits[$name]}"; done
+            echo "list=openhd-os=$OPENHD_OS openhd=${commits[openhd]} qopenhd=${commits[qopenhd]} sysutils=${commits[sysutils]}"
+          } | tee -a "$GITHUB_OUTPUT"
+
   x86-openhd-os:
     name: Build OpenHD-OS on x86
-    if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'x86'
+    needs: x86-sources
+    if: needs.x86-sources.outputs.build == 'true'
     uses: OpenHD/OpenHD-OS/.github/workflows/build.yml@c3b013aa9e55fc2c38293e17f4b7b6fadb384ab0
     with:
-      openhd_ref: dev-release
-      qopenhd_ref: dev-release
-      sysutils_ref: dev-release
+      openhd_ref: ${{ needs.x86-sources.outputs.openhd }}
+      qopenhd_ref: ${{ needs.x86-sources.outputs.qopenhd }}
+      sysutils_ref: ${{ needs.x86-sources.outputs.sysutils }}
+
+  # Only once the image is there: a list without an image would promise something that was never built
+  x86-packages:
+    name: x86-packages
+    needs: [x86-sources, x86-openhd-os]
+    if: needs.x86-sources.outputs.list != ''
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Write the source list of the image
+        env:
+          LIST: ${{ needs.x86-sources.outputs.list }}
+        run: mkdir -p image-packages && tr ' ' '\n' <<< "$LIST" | tee image-packages/x86.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: image-packages-x86
+          path: image-packages/x86.txt
+          if-no-files-found: error
+          retention-days: 90
+
+  publish-igor-x86:
+    name: publish-igor-x86
+    needs: x86-openhd-os
+    if: (inputs.igor_request || inputs.version || inputs.components) && !inputs.build_only
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Release version of this run
+        run: bash scripts/prepare_release.sh
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          df -h "$GITHUB_WORKSPACE"
+      - uses: actions/download-artifact@v8
+        with:
+          name: openhd-os-x86
+          path: deploy
+      - name: Publish to Igor
+        # Missing from a dev build is bearable; a stage must say that it is not whole
+        continue-on-error: ${{ (inputs.channel || 'nightly') == 'nightly' }}
+        if: env.IGOR_RUN == 'true' && !inputs.build_only
+        env:
+          IGOR_TOKEN: ${{ secrets.IGOR_TOKEN }}
+        run: |
+          set -euo pipefail
+          mv deploy/openhd-os-x86.img "deploy/openhd-image-x86-${DT}.img"
+          bash scripts/publish_igor.sh x86 image "deploy/openhd-image-x86-${DT}.img"
 
   luckfox-pico-images:
     name: Luckfox Pico application overlay images
-    if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'luckfox' || inputs.target == 'luckfox-pico-mini-nand' || inputs.target == 'luckfox-pico-pro-max-nand'
+    # Not built from the package list yet, so a release stage leaves it out
+    if: (!inputs.components || inputs.target != 'all') && (github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'luckfox' || inputs.target == 'luckfox-pico-mini-nand' || inputs.target == 'luckfox-pico-pro-max-nand')
     uses: ./.github/workflows/luckfox-images.yml
     with:
       target: ${{ startsWith(inputs.target, 'luckfox-pico-') && inputs.target || 'all' }}
@@ -226,6 +340,8 @@ jobs:
           - pi-bullseye
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
       - name: Prepare development image
         run: |
           bash scripts/prepare_release.sh
@@ -286,26 +402,35 @@ jobs:
         if: env.IGOR_RUN == 'false' && (github.event_name == 'push' || (!inputs.build_only && (inputs.target == 'all' || inputs.target == 'supported')))
         env:
           FLEETCONTROL_DEV_IMAGE_TOKEN: ${{ secrets.FLEETCONTROL_DEV_IMAGE_TOKEN }}
-        run: bash scripts/publish_dev_image.sh "${{ matrix.target }}" "deploy/openhd-image-${{ matrix.target }}-${DT}.img"
+        run: GITHUB_SHA="$SOURCE_COMMIT" bash scripts/publish_dev_image.sh "${{ matrix.target }}" "deploy/openhd-image-${{ matrix.target }}-${DT}.img"
+      - name: Scripts of this workflow for the upload
+        if: env.IGOR_RUN == 'true' && !inputs.build_only
+        uses: actions/checkout@v7
+        with:
+          path: igor-tools
+          sparse-checkout: scripts
       - name: Publish to Igor
-        # A failed upload must not stop the other jobs
-        continue-on-error: true
+        # Missing from a dev build is bearable; a stage must say that it is not whole
+        continue-on-error: ${{ (inputs.channel || 'nightly') == 'nightly' }}
         if: env.IGOR_RUN == 'true' && !inputs.build_only
         env:
           IGOR_TOKEN: ${{ secrets.IGOR_TOKEN }}
         run: |
           set -euo pipefail
-          bash scripts/publish_igor.sh raspberry-pi-2-4 image "deploy/openhd-image-${{ matrix.target }}-${DT}.img"
+          GITHUB_SHA="$SOURCE_COMMIT" bash igor-tools/scripts/publish_igor.sh raspberry-pi-2-4 image "deploy/openhd-image-${{ matrix.target }}-${DT}.img"
 
   # =========================================================================
   # 2. OpenHD Hardware (X21, X20)
   # =========================================================================
   openhd-hardware-x21:
     name: openhd-hardware-x21
-    if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'openhd-hardware' || inputs.target == 'x21-update'
+    # Not built from the package list yet, so a release stage leaves it out
+    if: (!inputs.components || inputs.target != 'all') && (github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'openhd-hardware' || inputs.target == 'x21-update')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
 
       - name: Set X21B release timestamp
         run: bash scripts/prepare_release.sh
@@ -440,7 +565,7 @@ jobs:
         run: |
           set -euo pipefail
           bash scripts/stage_x21_usb_firmware.sh "x21-output/firmware-x21b-${DT}.zip"
-          bash scripts/publish_dev_image.sh x21b-update "x21-output/OpenHD-X21B-full-${DT}.ohd_base"
+          GITHUB_SHA="$SOURCE_COMMIT" bash scripts/publish_dev_image.sh x21b-update "x21-output/OpenHD-X21B-full-${DT}.ohd_base"
 
       - name: Promote completed X21B firmware and update
         if: github.ref == 'refs/heads/dev-release' && !inputs.build_only && env.IGOR_RUN == 'false' && inputs.target == 'x21-update'
@@ -459,15 +584,21 @@ jobs:
       - name: X21B is not part of pinned builds
         if: env.IGOR_RUN == 'true' && inputs.components
         run: echo "::warning::X21B is not built from the package list yet; its update is not sent to Igor"
+      - name: Scripts of this workflow for the upload
+        if: env.IGOR_RUN == 'true' && !inputs.build_only && !inputs.components
+        uses: actions/checkout@v7
+        with:
+          path: igor-tools
+          sparse-checkout: scripts
       - name: Publish the X21B update to Igor
-        # A failed upload must not stop the other jobs; X21B is not pinned yet, so pinned builds leave it out
-        continue-on-error: true
+        # Missing from a dev build is bearable; a stage must say that it is not whole
+        continue-on-error: ${{ (inputs.channel || 'nightly') == 'nightly' }}
         if: env.IGOR_RUN == 'true' && !inputs.build_only && !inputs.components
         env:
           IGOR_TOKEN: ${{ secrets.IGOR_TOKEN }}
         run: |
           set -euo pipefail
-          bash scripts/publish_igor.sh x21 update "x21-output/OpenHD-X21B-full-${DT}.ohd_base"
+          GITHUB_SHA="$SOURCE_COMMIT" bash igor-tools/scripts/publish_igor.sh x21 update "x21-output/OpenHD-X21B-full-${DT}.ohd_base"
 
   openhd-hardware-x20:
     name: openhd-hardware-x20
@@ -475,6 +606,8 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
       - name: Prepare and install dependencies
         run: |
           bash scripts/prepare_release.sh
@@ -515,24 +648,33 @@ jobs:
           path: image-packages/x20.txt
           if-no-files-found: error
           retention-days: 90
+      - name: Scripts of this workflow for the upload
+        if: env.IGOR_RUN == 'true' && !inputs.build_only
+        uses: actions/checkout@v7
+        with:
+          path: igor-tools
+          sparse-checkout: scripts
       - name: Publish to Igor
-        # A failed upload must not stop the other jobs
-        continue-on-error: true
+        # Missing from a dev build is bearable; a stage must say that it is not whole
+        continue-on-error: ${{ (inputs.channel || 'nightly') == 'nightly' }}
         if: env.IGOR_RUN == 'true' && !inputs.build_only
         env:
           IGOR_TOKEN: ${{ secrets.IGOR_TOKEN }}
         run: |
           set -euo pipefail
-          bash scripts/publish_igor.sh x20 image "deploy/openhd-image-x20-${DT}.img"
+          GITHUB_SHA="$SOURCE_COMMIT" bash igor-tools/scripts/publish_igor.sh x20 image "deploy/openhd-image-x20-${DT}.img"
   openhd-hardware-orqa:
     name: openhd-hardware-orqa
-    if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'openhd-hardware' || inputs.target == 'orqa'
+    # Not built from the package list yet, so a release stage leaves it out
+    if: (!inputs.components || inputs.target != 'all') && (github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'openhd-hardware' || inputs.target == 'orqa')
     runs-on: ubuntu-24.04
     env:
       GH_TOKEN: ${{ secrets.OPENHD_SUBMODULE_TOKEN }}
       ORQA_SOURCE_RUN: ${{ inputs.source_run }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
 
       - name: Prepare ORQA image build
         run: |
@@ -660,6 +802,8 @@ jobs:
         target: ${{ fromJSON((inputs.target == 'radxa-zero3w' || inputs.target == 'radxa-rock3a' || inputs.target == 'radxa-cm3' || inputs.target == 'ochin-v1' || inputs.target == 'ochin-v2') && format('["{0}"]', inputs.target) || '["rock5a","rock5b","radxa-zero3w","radxa-rock3a","radxa-cm3"]') }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
       - name: Prepare development image
         run: |
           bash scripts/prepare_release.sh
@@ -722,7 +866,7 @@ jobs:
           IMAGE_TARGET: ${{ inputs.target }}
         run: |
           set -euo pipefail
-          bash scripts/publish_dev_image.sh radxa-zero3w "deploy/openhd-image-radxa-zero3w-${DT}.img"
+          GITHUB_SHA="$SOURCE_COMMIT" bash scripts/publish_dev_image.sh radxa-zero3w "deploy/openhd-image-radxa-zero3w-${DT}.img"
           if [[ "$IMAGE_TARGET" != radxa-zero3w ]]; then exit 0; fi
           curl --fail-with-body --retry 5 --retry-all-errors \
             --request POST \
@@ -730,9 +874,15 @@ jobs:
             --header "Content-Type: application/json" \
             --data '{"platforms":["radxa-zero3w"]}' \
             "https://openhd.tech/api/internal/dev-images/${GITHUB_RUN_ID}/promote"
+      - name: Scripts of this workflow for the upload
+        if: env.IGOR_RUN == 'true' && !inputs.build_only
+        uses: actions/checkout@v7
+        with:
+          path: igor-tools
+          sparse-checkout: scripts
       - name: Publish to Igor
-        # A failed upload must not stop the other jobs
-        continue-on-error: true
+        # Missing from a dev build is bearable; a stage must say that it is not whole
+        continue-on-error: ${{ (inputs.channel || 'nightly') == 'nightly' }}
         if: env.IGOR_RUN == 'true' && !inputs.build_only
         env:
           IGOR_TOKEN: ${{ secrets.IGOR_TOKEN }}
@@ -742,17 +892,20 @@ jobs:
             radxa-zero3w) device=zero3w ;; radxa-rock3a) device=rock3a ;; radxa-cm3) device=rock-cm3 ;;
             *) device="${{ matrix.target }}" ;;
           esac
-          bash scripts/publish_igor.sh "$device" image "deploy/openhd-image-${{ matrix.target }}-${DT}.img"
+          GITHUB_SHA="$SOURCE_COMMIT" bash igor-tools/scripts/publish_igor.sh "$device" image "deploy/openhd-image-${{ matrix.target }}-${DT}.img"
   # =========================================================================
   # 4. Experimental Pi 5
   # =========================================================================
   experimental-pi5-image:
     name: experimental-pi5-trixie-qt6
-    if: github.event_name == 'workflow_dispatch' && (inputs.target == 'experimental' || inputs.target == 'all')
+    # Not built from the package list yet, so a release stage leaves it out
+    if: (!inputs.components || inputs.target != 'all') && (github.event_name == 'workflow_dispatch' && (inputs.target == 'experimental' || inputs.target == 'all'))
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
       - uses: actions/checkout@v7
         with:
           repository: OpenHD/QOpenHD
@@ -825,17 +978,19 @@ jobs:
   # =========================================================================
   # Run manifest: exact OpenHD packages of every apt-built image. Igor keeps it
   # and passes it back as `components` to cut a release stage from this run.
-  # Images built otherwise (x86, X21, Luckfox, ORQA, Pi 5) are not listed yet.
+  # x86 lists the commits of its sources instead. X21, Luckfox, ORQA and Pi 5 are not listed yet.
   # =========================================================================
   image-manifest:
     name: image-manifest
     # Only a pinned build depends on it; it must not fail a FleetControl run
     continue-on-error: ${{ !inputs.components }}
-    needs: [supported-images, openhd-hardware-x20, full-images]
+    needs: [supported-images, openhd-hardware-x20, full-images, x86-packages]
     if: always() && !cancelled()
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
       - name: Download the package lists
         uses: actions/download-artifact@v8
         with:
@@ -850,7 +1005,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p image-packages
-          python3 scripts/component_pins.py collect --dir image-packages --output image-manifest.json
+          GITHUB_SHA="$SOURCE_COMMIT" python3 scripts/component_pins.py collect --dir image-packages --output image-manifest.json
           cat image-manifest.json
       - uses: actions/upload-artifact@v7
         with:
@@ -867,7 +1022,9 @@ jobs:
           CLOUDSMITH_API_KEY: ${{ secrets.CLOUDSMITH_API_KEY }}
         run: |
           set -euo pipefail
-          if [[ "$(jq '[.images[]] | add | length' image-manifest.json)" == 0 ]]; then
+          # x86 lists commits, not packages
+          jq 'del(.images.x86)' image-manifest.json > packages-manifest.json
+          if [[ "$(jq '[.images[]] | add | length' packages-manifest.json)" == 0 ]]; then
             echo "No package list in this run"
             exit 0
           fi
@@ -875,4 +1032,4 @@ jobs:
           if [[ "$IGOR_CHANNEL" != nightly ]]; then
             tags+=(--tag "keep-$IGOR_VERSION")
           fi
-          python3 scripts/cloudsmith_protect.py --manifest image-manifest.json "${tags[@]}"
+          python3 scripts/cloudsmith_protect.py --manifest packages-manifest.json "${tags[@]}"

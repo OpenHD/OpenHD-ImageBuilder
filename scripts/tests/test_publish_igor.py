@@ -35,6 +35,13 @@ class PublishIgorTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('::error title=Not in Igor::', result.stdout)
 
+    def test_without_a_token_only_a_dev_build_goes_on(self):
+        for channel, code in (('nightly', 0), ('testing', 1), ('release', 1)):
+            with self.subTest(channel=channel):
+                env = {'PATH': os.environ['PATH'], 'IGOR_CHANNEL': channel}
+                result = subprocess.run(['bash', str(SCRIPT), 'x20', 'image', 'a.img'], env=env, capture_output=True, text=True)
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()
