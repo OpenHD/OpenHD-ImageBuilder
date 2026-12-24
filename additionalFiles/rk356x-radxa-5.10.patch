@@ -1,0 +1,99 @@
+--- openhd_imx577.c
++++ openhd_imx577.c
+@@ -1999 +1999 @@
+-			   struct v4l2_subdev_state *sd_state,
++			   struct v4l2_subdev_pad_config *sd_state,
+@@ -2062 +2062 @@
+-			   struct v4l2_subdev_state *sd_state,
++			   struct v4l2_subdev_pad_config *sd_state,
+@@ -2096 +2096 @@
+-				  struct v4l2_subdev_state *sd_state,
++				  struct v4l2_subdev_pad_config *sd_state,
+@@ -2109 +2109 @@
+-				    struct v4l2_subdev_state *sd_state,
++				    struct v4l2_subdev_pad_config *sd_state,
+@@ -2851 +2851 @@
+-				v4l2_subdev_get_try_format(sd, fh->state, 0);
++				v4l2_subdev_get_try_format(sd, fh->pad, 0);
+@@ -2869 +2869 @@
+-				       struct v4l2_subdev_state *sd_state,
++				       struct v4l2_subdev_pad_config *sd_state,
+@@ -2911 +2911,2 @@
+-	config->bus.mipi_csi2 = imx577->bus_cfg.bus.mipi_csi2;
++	config->flags = V4L2_MBUS_CSI2_2_LANE | V4L2_MBUS_CSI2_CHANNEL_0 |
++			V4L2_MBUS_CSI2_NONCONTINUOUS_CLOCK;
+@@ -2920 +2921 @@
+-				struct v4l2_subdev_state *sd_state,
++				struct v4l2_subdev_pad_config *sd_state,
+@@ -3461 +3462 @@
+-	ret = v4l2_async_register_subdev_sensor(sd);
++	ret = v4l2_async_register_subdev_sensor_common(sd);
+@@ -3487 +3488 @@
+-static void imx577_remove(struct i2c_client *client)
++static int imx577_remove(struct i2c_client *client)
+@@ -3502,0 +3504 @@
++	return 0;
+--- openhd_ar0234.c
++++ openhd_ar0234.c
+@@ -11,0 +12 @@
++#include <linux/compat.h>
+@@ -552 +553 @@
+-			  struct v4l2_subdev_state *sd_state,
++			  struct v4l2_subdev_pad_config *sd_state,
+@@ -602 +603 @@
+-			  struct v4l2_subdev_state *sd_state,
++			  struct v4l2_subdev_pad_config *sd_state,
+@@ -632 +633 @@
+-				 struct v4l2_subdev_state *sd_state,
++				 struct v4l2_subdev_pad_config *sd_state,
+@@ -644 +645 @@
+-				   struct v4l2_subdev_state *sd_state,
++				   struct v4l2_subdev_pad_config *sd_state,
+@@ -663 +664 @@
+-				      struct v4l2_subdev_state *sd_state,
++				      struct v4l2_subdev_pad_config *sd_state,
+@@ -728,2 +729,2 @@
+-	config->bus.mipi_csi2.num_data_lanes = ar0234->num_data_lanes;
+-	config->bus.mipi_csi2.flags = 0;
++	config->flags = BIT(ar0234->num_data_lanes - 1) |
++			V4L2_MBUS_CSI2_CHANNEL_0 | V4L2_MBUS_CSI2_CONTINUOUS_CLOCK;
+@@ -1177 +1178 @@
+-				struct v4l2_subdev_state *sd_state,
++				struct v4l2_subdev_pad_config *sd_state,
+@@ -1376,0 +1378 @@
++#ifdef V4L2_CTRL_FLAG_MODIFY_LAYOUT
+@@ -1380,0 +1383 @@
++#endif
+@@ -1453 +1456 @@
+-				v4l2_subdev_get_try_format(sd, fh->state, 0);
++				v4l2_subdev_get_try_format(sd, fh->pad, 0);
+@@ -1455 +1458 @@
+-				v4l2_subdev_get_try_crop(sd, fh->state, 0);
++				v4l2_subdev_get_try_crop(sd, fh->pad, 0);
+@@ -1553,0 +1557 @@
++	struct fwnode_handle *endpoint;
+@@ -1561 +1565,5 @@
+-	ret = v4l2_fwnode_endpoint_alloc_parse(ar0234->subdev.fwnode, &ep);
++	endpoint = fwnode_graph_get_next_endpoint(dev_fwnode(dev), NULL);
++	if (!endpoint)
++		return -EINVAL;
++	ret = v4l2_fwnode_endpoint_alloc_parse(endpoint, &ep);
++	fwnode_handle_put(endpoint);
+@@ -1640,5 +1647,0 @@
+-	sd->fwnode = fwnode_graph_get_next_endpoint(dev_fwnode(dev), NULL);
+-	if (!sd->fwnode) {
+-		dev_err(dev, "Failed to get fwnode endpoint\n");
+-		return -EINVAL;
+-	}
+@@ -1710 +1713 @@
+-	ret = v4l2_async_register_subdev_sensor(sd);
++	ret = v4l2_async_register_subdev_sensor_common(sd);
+@@ -1732 +1734,0 @@
+-	fwnode_handle_put(sd->fwnode);
+@@ -1736 +1738 @@
+-static void ar0234_remove(struct i2c_client *client)
++static int ar0234_remove(struct i2c_client *client)
+@@ -1742 +1743,0 @@
+-	fwnode_handle_put(sd->fwnode);
+@@ -1752,0 +1754 @@
++	return 0;

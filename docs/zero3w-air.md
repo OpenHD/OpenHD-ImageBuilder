@@ -122,3 +122,38 @@ camera and leave the secondary camera set to **None**. The USB camera uses
 software encoding. For a USB feed in the secondary slot, select USB there in
 QOpenHD. To run with only that feed, select the dummy source for the primary
 slot and turn its **Camera stream** off.
+
+## Radxa Camera 12M 577 and Camera 2M AR0234 (experimental)
+
+Select Air and the **Radxa** vendor in ImageWriter on ZERO 3W or ROCK 3A.
+Use one camera at a time. Power down before connecting the module. After a
+camera change in QOpenHD, let SysUtils switch the overlay and reboot Air.
+
+| Camera | ID | Two-lane RAW10 input | NV12 output target |
+| --- | --- | --- | --- |
+| Sony IMX577 | 116 | 2028×1080 RGGB, centered crop | 1920×1080 at 30 fps |
+| onsemi AR0234 color | 117 | 1920×1080 GRBG | 1920×1080 at 60 fps |
+
+Both use the 450 MHz link and module oscillator. The image builds the
+[Radxa sensor drivers](https://github.com/radxa/kernel/tree/5b0e9592f7aad799785e8b59c2efb3f908f99960/drivers/media/i2c)
+with distinct bindings and a Linux 5.10 backport. The AR0234 uses
+[Radxa RK356x tuning](https://github.com/radxa-pkg/rockchip-iqfiles/blob/108266f476656021a3610ded910c49956090049a/rockchip-iqfiles-rk356x/ar0234_default_default.json).
+IMX577 uses provisional OpenHD IMX477 ISP21 tuning with lens shading disabled.
+Neither profile has been validated on hardware. AR0234 mono, external trigger
+and high-speed modes are outside these profiles.
+
+Build the updated OpenHD, SysUtils and QOpenHD packages before building the
+image. The image build checks for both new camera IDs and rejects stale packages.
+The IMX477 installer also stages the two new overlays on these boards.
+
+On a bench unit, check the following after a cold boot.
+
+1. Inspect `media-ctl -p -d /dev/media0` and the other media devices for the
+   selected sensor and `rkisp_mainpath` on the same graph.
+2. Run `journalctl -b -u rkaiq_3A -u openhd`. Check the IQ filename,
+   sensor probe, crop and absence of CSI errors. Verify the ready state with
+   `/usr/local/libexec/openhd-rk356x-radxa-media --check imx577` or
+   `/usr/local/libexec/openhd-rk356x-radxa-media --check ar0234`.
+3. Check live capture and received frame rate, color, exposure and stability
+   with H.264 and H.265. Confirm that switching back to the previous camera
+   removes the Radxa overlay.
