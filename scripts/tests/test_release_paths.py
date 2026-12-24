@@ -86,6 +86,14 @@ class WorkflowPathTests(unittest.TestCase):
                 self.assertIn("bash igor-tools/scripts/publish_igor.sh", jobs()[name])
                 self.assertIn("path: igor-tools", jobs()[name])
 
+    def test_uploads_name_the_commit_the_image_was_built_from(self):
+        self.assertIn("SOURCE_COMMIT: ${{ inputs.commit || github.sha }}", WORKFLOW)
+        for name in ("supported-images", "full-images", "openhd-hardware-x20", "openhd-hardware-x21"):
+            for line in jobs()[name].splitlines():
+                if re.search(r"bash \S*publish_(igor|dev_image)\.sh", line):
+                    with self.subTest(line=line.strip()):
+                        self.assertIn('GITHUB_SHA="$SOURCE_COMMIT" bash', line)
+
     def test_images_a_stage_does_not_send_cannot_fail_it(self):
         for name in ("openhd-hardware-x21", "openhd-hardware-orqa", "luckfox-pico-images", "experimental-pi5-image"):
             with self.subTest(job=name):
@@ -138,11 +146,11 @@ class X86SourcesTests(unittest.TestCase):
             self.assertEqual(out["list"].split(" "), first)
             self.assertNotIn("warning", result.stdout)
 
-    def test_another_recipe_is_said(self):
+    def test_another_recipe_is_refused(self):
         pins = [f"openhd-os={'d' * 40}", f"openhd={'a' * 40}", f"qopenhd={'b' * 40}", f"sysutils={'c' * 40}"]
         result, out = self.choose(json.dumps({"images": {"x86": pins}}))
-        self.assertEqual((result.returncode, out["build"]), (0, "true"))
-        self.assertIn("::warning::OpenHD-OS changed", result.stdout)
+        self.assertEqual((result.returncode, out), (1, {}))
+        self.assertIn("::error::OpenHD-OS changed", result.stdout)
 
     def test_a_run_from_before_the_list_leaves_x86_out(self):
         old = json.dumps({"images": {"x20": ["a=1"]}})

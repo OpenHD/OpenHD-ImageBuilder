@@ -87,6 +87,8 @@ env:
   IGOR_CHANNEL: ${{ inputs.channel || 'nightly' }}
   IGOR_URL: ${{ vars.IGOR_URL || 'https://igor.openhdfpv.org' }}
   IMAGE_COMPONENTS: ${{ inputs.components }}
+  # What the images are built from; the commit of the workflow unless a stage names another
+  SOURCE_COMMIT: ${{ inputs.commit || github.sha }}
   BRANCH: dev-release
   X21_COMPONENT_BASE_URL: https://dl.cloudsmith.io/public/openhd/dev-release/raw/files
 
@@ -129,7 +131,11 @@ jobs:
               [[ "${commits[$name]}" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::The x86 list of the pinned run has no commit for $name"; exit 1; }
             done
             recipe=$(sed -n 's/^openhd-os=//p' <<< "$pinned")
-            [[ "$recipe" == "$OPENHD_OS" ]] || echo "::warning::OpenHD-OS changed since the pinned run (${recipe:-unknown} there, $OPENHD_OS now): same OpenHD sources, but another build recipe for x86"
+            if [[ "$recipe" != "$OPENHD_OS" ]]; then
+              # The workflow of another repository can only be named by a fixed commit
+              echo "::error::OpenHD-OS changed since the pinned run (${recipe:-unknown} there, $OPENHD_OS now): x86 cannot be built the way it was tested"
+              exit 1
+            fi
           else
             for name in "${!repos[@]}"; do
               commits[$name]=$(git ls-remote "https://github.com/OpenHD/${repos[$name]}" refs/heads/dev-release | cut -f1) || true
@@ -396,7 +402,7 @@ jobs:
         if: env.IGOR_RUN == 'false' && (github.event_name == 'push' || (!inputs.build_only && (inputs.target == 'all' || inputs.target == 'supported')))
         env:
           FLEETCONTROL_DEV_IMAGE_TOKEN: ${{ secrets.FLEETCONTROL_DEV_IMAGE_TOKEN }}
-        run: bash scripts/publish_dev_image.sh "${{ matrix.target }}" "deploy/openhd-image-${{ matrix.target }}-${DT}.img"
+        run: GITHUB_SHA="$SOURCE_COMMIT" bash scripts/publish_dev_image.sh "${{ matrix.target }}" "deploy/openhd-image-${{ matrix.target }}-${DT}.img"
       - name: Scripts of this workflow for the upload
         if: env.IGOR_RUN == 'true' && !inputs.build_only
         uses: actions/checkout@v7
@@ -411,7 +417,7 @@ jobs:
           IGOR_TOKEN: ${{ secrets.IGOR_TOKEN }}
         run: |
           set -euo pipefail
-          bash igor-tools/scripts/publish_igor.sh raspberry-pi-2-4 image "deploy/openhd-image-${{ matrix.target }}-${DT}.img"
+          GITHUB_SHA="$SOURCE_COMMIT" bash igor-tools/scripts/publish_igor.sh raspberry-pi-2-4 image "deploy/openhd-image-${{ matrix.target }}-${DT}.img"
 
   # =========================================================================
   # 2. OpenHD Hardware (X21, X20)
@@ -559,7 +565,7 @@ jobs:
         run: |
           set -euo pipefail
           bash scripts/stage_x21_usb_firmware.sh "x21-output/firmware-x21b-${DT}.zip"
-          bash scripts/publish_dev_image.sh x21b-update "x21-output/OpenHD-X21B-full-${DT}.ohd_base"
+          GITHUB_SHA="$SOURCE_COMMIT" bash scripts/publish_dev_image.sh x21b-update "x21-output/OpenHD-X21B-full-${DT}.ohd_base"
 
       - name: Promote completed X21B firmware and update
         if: github.ref == 'refs/heads/dev-release' && !inputs.build_only && env.IGOR_RUN == 'false' && inputs.target == 'x21-update'
@@ -592,7 +598,7 @@ jobs:
           IGOR_TOKEN: ${{ secrets.IGOR_TOKEN }}
         run: |
           set -euo pipefail
-          bash igor-tools/scripts/publish_igor.sh x21 update "x21-output/OpenHD-X21B-full-${DT}.ohd_base"
+          GITHUB_SHA="$SOURCE_COMMIT" bash igor-tools/scripts/publish_igor.sh x21 update "x21-output/OpenHD-X21B-full-${DT}.ohd_base"
 
   openhd-hardware-x20:
     name: openhd-hardware-x20
@@ -656,7 +662,7 @@ jobs:
           IGOR_TOKEN: ${{ secrets.IGOR_TOKEN }}
         run: |
           set -euo pipefail
-          bash igor-tools/scripts/publish_igor.sh x20 image "deploy/openhd-image-x20-${DT}.img"
+          GITHUB_SHA="$SOURCE_COMMIT" bash igor-tools/scripts/publish_igor.sh x20 image "deploy/openhd-image-x20-${DT}.img"
   openhd-hardware-orqa:
     name: openhd-hardware-orqa
     # Not built from the package list yet, so a release stage leaves it out
@@ -860,7 +866,7 @@ jobs:
           IMAGE_TARGET: ${{ inputs.target }}
         run: |
           set -euo pipefail
-          bash scripts/publish_dev_image.sh radxa-zero3w "deploy/openhd-image-radxa-zero3w-${DT}.img"
+          GITHUB_SHA="$SOURCE_COMMIT" bash scripts/publish_dev_image.sh radxa-zero3w "deploy/openhd-image-radxa-zero3w-${DT}.img"
           if [[ "$IMAGE_TARGET" != radxa-zero3w ]]; then exit 0; fi
           curl --fail-with-body --retry 5 --retry-all-errors \
             --request POST \
@@ -886,7 +892,7 @@ jobs:
             radxa-zero3w) device=zero3w ;; radxa-rock3a) device=rock3a ;; radxa-cm3) device=rock-cm3 ;;
             *) device="${{ matrix.target }}" ;;
           esac
-          bash igor-tools/scripts/publish_igor.sh "$device" image "deploy/openhd-image-${{ matrix.target }}-${DT}.img"
+          GITHUB_SHA="$SOURCE_COMMIT" bash igor-tools/scripts/publish_igor.sh "$device" image "deploy/openhd-image-${{ matrix.target }}-${DT}.img"
   # =========================================================================
   # 4. Experimental Pi 5
   # =========================================================================
@@ -999,8 +1005,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p image-packages
-          # What was checked out, not the head of the branch
-          GITHUB_SHA=$(git rev-parse HEAD) python3 scripts/component_pins.py collect --dir image-packages --output image-manifest.json
+          GITHUB_SHA="$SOURCE_COMMIT" python3 scripts/component_pins.py collect --dir image-packages --output image-manifest.json
           cat image-manifest.json
       - uses: actions/upload-artifact@v7
         with:
