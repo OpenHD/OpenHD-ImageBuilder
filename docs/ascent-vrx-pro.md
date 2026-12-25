@@ -36,3 +36,15 @@ journalctl -b -u vrx-board -u openhd | grep -E 'CX485|PRIMARY_LINK|Artosyn diag|
 ```
 
 Expect one high-speed USB device at `1d6b:8030`, `PRIMARY_LINK` set to `ARTOSYN`, port 3 open and `metrics=yes`. Check `rx_ok` and air telemetry separately with a paired transmitter. The optional IP tunnel needs kernel TUN support, which this stock kernel lacks.
+
+## Paired receivers and CI
+
+Set `VRX_CADDX_PEER` to the eight hexadecimal digits of an already paired
+air unit's AP address to retain that peer on a new SD card. This changes only
+the Caddx configuration. Without this input the factory setting is preserved.
+
+The manual **Build Ascent VRX Pro SD image** workflow uses repository secrets
+`VRX_BASE_URL` and `VRX_ARTLINK_URL` for direct HTTPS links to the two inputs
+above. Set repository variable `VRX_ARTLINK_SHA256` to the ARM64 binary digest.
+Use a clean base without personal credentials. The workflow never includes a
+personal peer address. It uploads the compressed SD image and SHA-256 file.

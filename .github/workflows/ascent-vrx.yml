@@ -1,0 +1,52 @@
+name: Build Ascent VRX Pro SD image
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        type: choice
+        options: [caddx, x21]
+        default: caddx
+        required: true
+permissions:
+  contents: read
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Fetch and verify board inputs
+        env:
+          BASE_URL: ${{ secrets.VRX_BASE_URL }}
+          APP_URL: ${{ secrets.VRX_ARTLINK_URL }}
+          APP_SHA: ${{ vars.VRX_ARTLINK_SHA256 }}
+        run: |
+          set -euo pipefail
+          source images/ascent-vrx-pro
+          : "${BASE_URL:?Set VRX_BASE_URL}" "${APP_URL:?Set VRX_ARTLINK_URL}"
+          [[ "$APP_SHA" =~ ^[0-9a-f]{64}$ ]]
+          mkdir inputs
+          cd inputs
+          curl --proto '=https' -fsSL --retry 4 -o "$BASE_IMAGE" "$BASE_URL"
+          curl --proto '=https' -fsSL --retry 4 -o openhd-artlink "$APP_URL"
+          printf '%s  %s\n' "$BASE_IMAGE_SHA256" "$BASE_IMAGE" "$APP_SHA" openhd-artlink | sha256sum -c -
+      - name: Build and verify SD image
+        env:
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mtools gdisk e2fsprogs xz-utils
+          sudo env VRX_INPUTS="$PWD/inputs" VRX_ARTLINK="$PROFILE" ./build.sh ascent-vrx-pro
+          sudo chmod a+r deploy/*.img.xz deploy/*.sha256
+          cd deploy
+          sha256sum -c *.img.xz.sha256
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ascent-vrx-pro-${{ inputs.profile }}
+          path: |
+            deploy/*.img.xz
+            deploy/*.img.xz.sha256
+          compression-level: 0
+          if-no-files-found: error
