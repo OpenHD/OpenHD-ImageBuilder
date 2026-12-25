@@ -1,0 +1,14 @@
+[Unit]
+Description=Ascent VRX external USB role
+After=local-fs.target systemd-udev-trigger.service sys-kernel-config.mount boot-vrx.mount
+Wants=boot-vrx.mount
+StartLimitIntervalSec=0
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/vrx-usb
+RemainAfterExit=yes
+Restart=on-failure
+RestartSec=6
+TimeoutStartSec=20
+[Install]
+WantedBy=multi-user.target

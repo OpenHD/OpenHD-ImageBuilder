@@ -1,0 +1,85 @@
+#!/bin/sh
+set -eu
+role=device
+if [ -f /boot/vrx/USB-MODE.TXT ]; then
+    role=$(head -c 64 /boot/vrx/USB-MODE.TXT | head -n 1 | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
+fi
+case "$role" in
+ host) mode=host ;;
+ device|peripheral) mode=peripheral ;;
+ auto|otg) mode=otg ;;
+ *) echo "Invalid USB-MODE.TXT: use host, device or auto"; exit 2 ;;
+esac
+echo "Requested role: $mode"
+phy=/sys/bus/platform/devices/fe8a0000.usb2-phy/otg_mode
+for i in $(seq 1 30); do
+    [ ! -e "$phy" ] || break
+    for p in /sys/bus/platform/devices/fe8a0000.*/otg_mode; do
+        if [ -e "$p" ]; then phy=$p; break; fi
+    done
+    sleep 0.1
+done
+if [ -w "$phy" ]; then
+    printf '%s\n' "$mode" > "$phy"
+    echo "PHY setting: $(cat "$phy")"
+elif [ "$mode" != otg ]; then
+    echo 'No PHY control, checking actual USB role'
+    [ "$mode" = peripheral ] || exit 1
+fi
+if [ "$mode" = host ]; then
+    for i in $(seq 1 40); do
+        for bus in /sys/bus/usb/devices/usb*; do
+            case "$(readlink -f "$bus")" in
+                */fcc00000.*/*) echo "External host bus: $bus"; exit 0 ;;
+            esac
+        done
+        sleep 0.1
+    done
+    echo 'No external xHCI root hub detected'
+    exit 1
+fi
+
+mountpoint -q /sys/kernel/config || mount -t configfs configfs /sys/kernel/config
+g=/sys/kernel/config/usb_gadget/vrx_debug
+mkdir -p "$g"
+cd "$g"
+if [ -z "$(cat UDC)" ]; then
+ echo 0x1d6b >idVendor
+ echo 0x0104 >idProduct
+ echo 0xef >bDeviceClass
+ echo 0x02 >bDeviceSubClass
+ echo 0x01 >bDeviceProtocol
+ mkdir -p strings/0x409 configs/c.1/strings/0x409 functions/ecm.usb0 functions/acm.usb0
+ echo OpenHD >strings/0x409/manufacturer
+ echo 'Ascent VRX Pro' >strings/0x409/product
+ echo VRX3568DBG01 >strings/0x409/serialnumber
+ echo 'ECM and serial' >configs/c.1/strings/0x409/configuration
+ echo 0xc0 >configs/c.1/bmAttributes
+ echo 2 >configs/c.1/MaxPower
+ if [ ! -L configs/c.1/ecm.usb0 ]; then
+  echo 02:56:68:77:01:02 >functions/ecm.usb0/host_addr
+  echo 02:56:68:77:01:01 >functions/ecm.usb0/dev_addr
+  ln -s "$g/functions/ecm.usb0" configs/c.1/ecm.usb0
+ fi
+ [ -L configs/c.1/acm.usb0 ] || ln -s "$g/functions/acm.usb0" configs/c.1/acm.usb0
+ for i in $(seq 1 50); do
+  for u in /sys/class/udc/fcc00000.*; do
+   [ -e "$u" ] || continue
+   basename "$u" >UDC
+   break 2
+  done
+  sleep 0.1
+ done
+fi
+[ -n "$(cat UDC)" ] || { echo 'Waiting for peripheral role'; exit 1; }
+for nic in /sys/class/net/*; do
+ if [ "$(cat "$nic/address")" = 02:56:68:77:01:01 ]; then
+  dev=${nic##*/}
+  ip link set "$dev" up
+  ip address replace 169.254.77.1/16 dev "$dev" scope link
+  echo "USB Ethernet ready on $dev"
+  exit 0
+ fi
+done
+echo 'No ECM interface'
+exit 1

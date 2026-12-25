@@ -1,0 +1,9 @@
+[Unit]
+Description=Switch VRX display on HDMI hotplug
+After=qopenhd-rockchip-compositor.service
+[Service]
+ExecStart=/usr/local/sbin/vrx-hdmi
+Restart=on-failure
+RestartSec=3
+[Install]
+WantedBy=multi-user.target

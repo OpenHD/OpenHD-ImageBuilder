@@ -1,0 +1,64 @@
+#!/bin/sh
+set -eu
+p=/sys/class/pwm/pwmchip1
+[ -d "$p/pwm0" ] || echo 0 >"$p/export"
+# The RK3568 PWM rejects disable before its first valid period.
+if [ "$(cat "$p/pwm0/enable")" = 1 ]; then
+    echo 0 > "$p/pwm0/enable"
+fi
+echo 40000 > "$p/pwm0/period"
+echo 32000 > "$p/pwm0/duty_cycle"
+echo normal > "$p/pwm0/polarity"
+echo 1 > "$p/pwm0/enable"
+echo "Fan PWM enabled"
+[ ! -e /boot/vrx/NO-RADIO.TXT ] || exit 0
+# A running daemon owns the USB interface. Do not reset a live link.
+if [ -d /sys/module/artosyn_drv ] || systemctl is-active --quiet openhd-artosyn; then
+    echo "Radio already in use" >&2
+    exit 1
+fi
+rm -f /run/vrx-artosyn.env
+profile=caddx
+if [ -f /boot/vrx/ARTLINK.TXT ]; then
+    profile=$(head -c 64 /boot/vrx/ARTLINK.TXT | head -n1 | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
+fi
+case "$profile" in
+    x21) cfg=bb_config_x21.json ;;
+    caddx) cfg=bb_config_gnd_pro.json ;;
+    *) echo "Invalid ARTLINK.TXT. Choose x21 or caddx." >&2; exit 1 ;;
+esac
+test -s "/lib/firmware/$cfg"
+echo "ArtLink profile $profile ($cfg)"
+cd /sys/class/gpio
+for g in 154 83 84 82; do
+    [ -d gpio$g ] || echo "$g" > export
+    echo low >gpio$g/direction
+done
+sleep 0.1
+echo 1 >gpio83/value
+echo 1 >gpio84/value
+sleep 0.05
+echo 1 >gpio154/value
+sleep 0.05
+echo 1 >gpio82/value
+sleep 0.28
+for g in 84 83 82; do echo in >gpio$g/direction; done
+sleep 0.1
+insmod /usr/local/lib/vrx/artosyn_drv.ko fw_name=bb_demo_cx485_2PA.img cfg_name="$cfg"
+# Unlike fpvOS arlink, the stock driver only loads firmware. Release
+# the high-speed USB device to OpenHD's libusb daemon after enumeration.
+trap 'rmmod artosyn_drv' EXIT
+for i in $(seq 1 300); do
+    if [ -c /dev/ar_mdev0 ]; then
+        rmmod artosyn_drv
+        trap - EXIT
+        sleep 0.2
+        lsusb -d 1d6b:8030
+        echo OHD_ARTOSYN_PROFILE=cx485 >/run/vrx-artosyn.env
+        echo "CX485 ready for OpenHD Artosyn USB"
+        exit 0
+    fi
+    sleep 0.1
+done
+echo "CX485 failed to enumerate after 30 seconds" >&2
+exit 1

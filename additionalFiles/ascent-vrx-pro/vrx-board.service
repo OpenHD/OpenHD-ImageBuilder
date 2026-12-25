@@ -1,0 +1,12 @@
+[Unit]
+Description=Ascent VRX Pro fan and AR8030 firmware
+Wants=boot-vrx.mount
+After=boot-vrx.mount local-fs.target systemd-udev-trigger.service
+Before=openhd-sys-utils.service openhd.service openhd-artosyn.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/vrx-board
+RemainAfterExit=yes
+TimeoutStartSec=45
+[Install]
+WantedBy=multi-user.target

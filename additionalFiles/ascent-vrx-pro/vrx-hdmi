@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+expected() {
+    if grep -qsx connected /sys/class/drm/card*-HDMI-*/status; then echo hdmi; else echo headless; fi
+}
+while sleep 2; do
+    current=$(cat /run/qopenhd-rockchip/output 2>/dev/null) || continue
+    [ "$current" != "$(expected)" ] || continue
+    sleep 1
+    [ "$current" != "$(expected)" ] || continue
+    systemctl try-restart qopenhd-rockchip-compositor.service
+    systemctl restart qopenhd.service
+done

@@ -93,6 +93,11 @@ fi
 
 source "${IMAGE_METADATA_FILE}"
 
+# This board boots a vendor FIT on p3 and keeps its loader outside p1.
+if [[ "$IMAGE_TYPE" == ascent-vrx-pro ]]; then
+    exec bash scripts/build-ascent-vrx-pro.sh
+fi
+
 # All standard architectures use the common OpenHD package identity. Camera
 # and encoder backends remain board-specific GStreamer/runtime packages.
 if [[ "${OPENHD_PACKAGE:-openhd}" == "openhd" ]]; then

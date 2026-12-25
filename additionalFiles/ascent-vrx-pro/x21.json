@@ -1,0 +1,198 @@
+{
+  "role": "ap",
+  "ap": {
+    "mac": "66000000",
+    "clock": "200MHz",
+    "init_mcs": 0,
+    "sq_report": true,
+    "ant_num": 2,
+    "user_mode": {
+      "mode": "1V1",
+      "slot_bmp": "0x01",
+      "slot_mode": "fixed",
+      "compact_br": true
+    },
+    "candidate": {
+      "slot": [],
+      "help": "user name: slot0..slot7 and slot match all"
+    },
+    "mcs": {
+      "slot": {
+        "enable": true,
+        "init": "auto",
+        "mode": "auto",
+        "hold_time": 500,
+        "max_wait_time": 2000,
+        "bw_auto": {
+          "enable": false,
+          "range": {
+            "low": "5",
+            "high": "20"
+          },
+          "threshold": {
+            "low": 3,
+            "high": 5
+          }
+        },
+        "mcs_tab": [
+          {
+            "mcs": -2,
+            "snr_up": 30,
+            "snr_dw": 0,
+            "ldpc_up_num": 2,
+            "ldpc_dw_num": 4,
+            "up_keep_time": 1000,
+            "dw_keep_time": 500
+          },
+          {
+            "mcs": -1,
+            "snr_up": 58,
+            "snr_dw": 37,
+            "ldpc_up_num": 2,
+            "ldpc_dw_num": 4,
+            "up_keep_time": 1000,
+            "dw_keep_time": 500
+          },
+          {
+            "mcs": 0,
+            "snr_up": 111,
+            "snr_dw": 70,
+            "ldpc_up_num": 2,
+            "ldpc_dw_num": 4,
+            "up_keep_time": 1000,
+            "dw_keep_time": 300
+          },
+          {
+            "mcs": 3,
+            "snr_up": 185,
+            "snr_dw": 116,
+            "ldpc_up_num": 2,
+            "ldpc_dw_num": 4,
+            "up_keep_time": 1000,
+            "dw_keep_time": 300
+          },
+          {
+            "mcs": 4,
+            "snr_up": 255,
+            "snr_dw": 161,
+            "ldpc_up_num": 2,
+            "ldpc_dw_num": 4,
+            "up_keep_time": 1000,
+            "dw_keep_time": 300
+          },
+          {
+            "mcs": 6,
+            "snr_up": 686,
+            "snr_dw": 433,
+            "ldpc_up_num": 2,
+            "ldpc_dw_num": 4,
+            "up_keep_time": 1000,
+            "dw_keep_time": 300
+          },
+          {
+            "mcs": 7,
+            "snr_up": 1038,
+            "snr_dw": 655,
+            "ldpc_up_num": 1,
+            "ldpc_dw_num": 4,
+            "up_keep_time": 1000,
+            "dw_keep_time": 300
+          },
+          {
+            "mcs": 9,
+            "snr_up": 2324,
+            "snr_dw": 1467,
+            "ldpc_up_num": 1,
+            "ldpc_dw_num": 4,
+            "up_keep_time": 1000,
+            "dw_keep_time": 200
+          }
+        ]
+      }
+    }
+  },
+  "para": {
+    "br": {
+      "tx": {
+        "payload": true,
+        "bandwidth": "2.5",
+        "enable_tintlv": true,
+        "tintlv_num": 1,
+        "tintlv_len": 24,
+        "fch_info_len": 96,
+        "tx_mode": "2TX_STBC",
+        "retx_count": 6,
+        "pre_encode": "0@6"
+      },
+      "rx": {
+        "payload": true,
+        "bandwidth": "2.5",
+        "enable_tintlv": true,
+        "tintlv_num": 1,
+        "tintlv_len": 24,
+        "fch_info_len": 96,
+        "rx_mode": "2T2R_STBC",
+        "retx_count": 6
+      }
+    },
+    "slot": {
+      "tx": {
+        "payload": true,
+        "bandwidth": "10",
+        "enable_tintlv": true,
+        "tintlv_num": 2,
+        "tintlv_len": 24,
+        "fch_info_len": 96,
+        "tx_mode": "2TX_STBC",
+        "retx_count": -1
+      },
+      "rx": {
+        "payload": true,
+        "bandwidth": "10",
+        "enable_tintlv": true,
+        "tintlv_num": 2,
+        "tintlv_len": 24,
+        "fch_info_len": 96,
+        "rx_mode": "2T2R_STBC"
+      }
+    },
+    "help": "user name: br, slot0..slot7"
+  },
+  "channel": {
+    "subchan": {
+      "enable": true,
+      "main_bw": "10",
+      "sub_bw": "1.25",
+      "chan_num": 8,
+      "offset": 0
+    },
+    "fs_bw": "5",
+    "mode": "auto",
+    "freq": [
+      5110000,
+      5155000,
+      5180000,
+      5225000,
+      5250000,
+      5270000,
+      5295000,
+      5315000,
+      5350000,
+      5380000,
+      5410000,
+      5480000,
+      5495000,
+      5515000,
+      5530000,
+      5555000,
+      5575000,
+      5595000,
+      5730000,
+      5750000,
+      5780000,
+      5800000,
+      5820000,
+      5840000
+    ]
+  }
+}

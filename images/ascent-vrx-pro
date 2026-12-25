@@ -1,0 +1,8 @@
+BASE_IMAGE="OpenHD-Ascent-VRX-Pro-5.10.198-USB-Keys.img.xz"
+BASE_IMAGE_SHA256="faf05894ec0ea7744773cbddcbb8f5b54278944ac308d885c67aeefc891a47f2"
+OS="ascent-vrx-pro"
+DISTRO="bullseye"
+BIT="64"
+ROOT_PART=2
+BOOT_PART=1
+QOPENHD_PACKAGE="qopenhd-native-rk3566"

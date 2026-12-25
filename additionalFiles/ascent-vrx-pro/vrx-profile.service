@@ -1,0 +1,10 @@
+[Unit]
+Description=Apply the Ascent VRX Pro RK3568 platform profile
+After=local-fs.target
+Before=openhd-sys-utils.service openhd.service qopenhd.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/vrx-profile
+RemainAfterExit=yes
+[Install]
+WantedBy=multi-user.target

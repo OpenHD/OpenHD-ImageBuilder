@@ -89,7 +89,10 @@ radxa-cm3
 x20
 radxa-zero3w
 radxa-cubie
+ascent-vrx-pro
 ```
+
+See link:docs/ascent-vrx-pro.md[Ascent VRX Pro build inputs and ArtLink profiles] for this board.
 
 ## More information (what's going on?)
 

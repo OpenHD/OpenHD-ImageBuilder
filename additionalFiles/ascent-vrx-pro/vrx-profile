@@ -1,0 +1,12 @@
+#!/usr/bin/python3
+import json,os,pathlib
+for name in ['/usr/local/share/OpenHD/SysUtils/config.json','/usr/local/share/openhd/platform.json']:
+ p=pathlib.Path(name)
+ if not p.exists():continue
+ obj=json.loads(p.read_text())
+ if obj.get('platform_type')==34 and obj.get('platform_name')=='Ascent VRX Pro RK3568':continue
+ obj.update(platform_type=34,platform_name='Ascent VRX Pro RK3568')
+ tmp=p.with_suffix('.vrxtmp')
+ tmp.write_text(json.dumps(obj,indent=2)+'\n')
+ tmp.chmod(p.stat().st_mode & 0o777)
+ tmp.replace(p)
