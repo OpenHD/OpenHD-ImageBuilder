@@ -1,0 +1,65 @@
+name: Publish Ascent Lite+ to Igor Dev
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev-release]
+    paths: ['.github/workflows/ascent-air-igor.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: OpenHD/OpenHD
+          ref: 4aff219e862a489118f99f25b564128756b762fb
+          persist-credentials: false
+      - name: Install ARM EABI cross compiler and firmware test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-arm-linux-gnueabi libc6-dev-armel-cross g++ make patch qemu-user-static fakeroot ffmpeg mtd-utils python3-venv
+          python3 -m venv "$RUNNER_TEMP/ubi"
+          "$RUNNER_TEMP/ubi/bin/pip" install 'ubi-reader==0.8.16'
+          echo "$RUNNER_TEMP/ubi/bin" >> "$GITHUB_PATH"
+      - name: Fetch pinned Kestrel, ar_libre, fpvOS, musl and MAVLink sources
+        run: scripts/fetch_ascent_air.sh "$RUNNER_TEMP/ascent"
+      - name: Round-trip H.265 over P401 and RTP
+        run: python3 OpenHD/platform/ascent/test_hevc.py
+      - name: Cross-compile and run ARM tests against fpvOS
+        run: scripts/build_ascent_air.sh "$RUNNER_TEMP/ascent" ascent-output
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ascent-lite-plus-firmware
+          path: ascent-output/
+          if-no-files-found: error
+          retention-days: 30
+  publish:
+    if: github.ref == 'refs/heads/dev-release'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: OpenHD/Igor
+          ref: 5e3ea3e96e1363aad8df4212a1bd858577966638
+          sparse-checkout: ci
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: ascent-lite-plus-firmware
+      - name: Publish USB firmware separately from disk images
+        env:
+          IGOR_URL: https://igor.openhdfpv.org
+          IGOR_TOKEN: ${{ secrets.IGOR_TOKEN }}
+        run: |
+          set -euo pipefail
+          sha256sum -c Ascent_H_Sky_18_21_10.img.sha256
+          bash ci/igor-publish.sh --channel nightly --version "3.0.0-rc4.ascent-air.${GITHUB_RUN_NUMBER}" \
+            --category "Ascent Lite+ 472" --kind update --init-format none \
+            --name "OpenHD RC4 · Ascent Lite+ 472 USB" --description "Air unit only. Internal flash, H_Sky 18.21.10. Keep powered and cooled." \
+            Ascent_H_Sky_18_21_10.img
