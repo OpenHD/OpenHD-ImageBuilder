@@ -30,13 +30,15 @@ jobs:
           curl --proto '=https' --proto-redir '=https' -fsSL --retry 4 -o "$BASE_IMAGE" \
             "https://igor.openhdfpv.org/download/file/$IGOR_FILE_ID/$BASE_IMAGE"
           echo "$BASE_IMAGE_SHA256  $BASE_IMAGE" | sha256sum -c -
+      - name: Fetch verified ARM64 applications for voltage and OSD recording
+        run: bash additionalFiles/ascent-vrx-pro/fetch-apps.sh inputs
       - name: Build and verify SD image
         env:
           PROFILE: ${{ inputs.profile || 'caddx' }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends mtools gdisk e2fsprogs xz-utils
-          sudo env VRX_IGOR_BASE=1 VRX_INPUTS="$PWD/inputs" VRX_ARTLINK="$PROFILE" ./build.sh ascent-vrx-pro
+          sudo apt-get install -y --no-install-recommends mtools gdisk e2fsprogs xz-utils qemu-user-static
+          sudo env VRX_UPDATE_APPS=1 VRX_IGOR_BASE=1 VRX_INPUTS="$PWD/inputs" VRX_ARTLINK="$PROFILE" ./build.sh ascent-vrx-pro
           sudo chmod a+r deploy/*.img.xz deploy/*.sha256
           cd deploy
           sha256sum -c *.img.xz.sha256

@@ -1,0 +1,12 @@
+[Unit]
+Description=Ascent VRX Pro ground recording storage
+After=local-fs.target systemd-udev-trigger.service
+Before=qopenhd.service
+ConditionPathExists=/etc/openhd/ascent-vrx-pro
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/vrx-video
+RemainAfterExit=yes
+TimeoutStartSec=45
+[Install]
+WantedBy=multi-user.target

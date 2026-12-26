@@ -1,0 +1,32 @@
+#!/bin/sh
+# Provision only the untouched, pinned VRX SD layout. No partition is resized.
+set -eu
+disk=/dev/mmcblk1
+part=${disk}p4
+sys=/sys/block/mmcblk1
+test "$(findmnt -rn -o MAJ:MIN /)" = "$(cat "$sys/mmcblk1p2/dev")"
+test "$(cat "$sys/device/type")" = SD
+test "$(cat "$sys/queue/logical_block_size")" = 512
+test "$(cat "$sys/size")" -ge 7733248
+if mountpoint -q /Video; then exit 0; fi
+if [ ! -e "$sys/mmcblk1p4" ]; then
+    # Compare MBR, GPT header and all entries, including unused entries.
+    # Do not format a pre-existing partition, even if it is unrecognizable.
+    test ! -e "$part"
+    test "$(dd if="$disk" bs=512 count=34 2>/dev/null | sha256sum | cut -d' ' -f1)" = ee9ac61df1797a0291038d5d33fa59b156dcfb86e90e5757d49ce615c9764feb
+    echo 'start=6684672, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name="VRXVIDEO"' |
+        LD_LIBRARY_PATH=/usr/local/lib/vrx /usr/local/lib/vrx/sfdisk --append \
+            --no-reread --no-tell-kernel --wipe never --wipe-partitions never "$disk"
+    sync
+    [ -e "$sys/mmcblk1p4" ] || partx -a --nr 4 "$disk" || test -e "$sys/mmcblk1p4"
+    udevadm settle --timeout=10
+    test -b "$part"
+    test "$(cat "$sys/mmcblk1p4/start")" = 6684672
+    test "$(blkid -p -s PART_ENTRY_NAME -o value "$part")" = VRXVIDEO
+    if findmnt -rn -S "$part"; then exit 1; fi
+    mkfs.fat -F 32 -n VRXVIDEO "$part"
+fi
+test "$(cat "$sys/mmcblk1p4/start")" = 6684672
+test "$(blkid -p -s LABEL -o value "$part")" = VRXVIDEO
+test "$(blkid -p -s TYPE -o value "$part")" = vfat
+mount -t vfat -o noatime,nosuid,nodev,noexec,umask=0022 "$part" /Video

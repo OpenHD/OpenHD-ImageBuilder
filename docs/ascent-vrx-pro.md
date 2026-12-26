@@ -1,6 +1,6 @@
 # Ascent VRX Pro RK3568
 
-Use the Linux ImageBuilder with loop mounts, root, Bash, Python 3, mtools, xz-utils, coreutils, binutils, gdisk, util-linux, e2fsprogs and systemd. Allow 8 GiB of working space. The target uses a local board image because it contains the stock firmware and a matched 5.10.198 driver. It preserves the vendor loader, FIT partition, native QOpenHD, Rockchip MPP, keypad and SysUtils.
+Use the Linux ImageBuilder with loop mounts, root, Bash, Python 3, mtools, xz-utils, coreutils, binutils, gdisk, util-linux, e2fsprogs systemd, curl and dpkg-deb. Allow 8 GiB of working space. The target uses a local board image because it contains the stock firmware and a matched 5.10.198 driver. It preserves the vendor loader, FIT partition, native QOpenHD, Rockchip MPP, keypad and SysUtils.
 
 Put both files in one directory.
 
@@ -45,11 +45,37 @@ the Caddx configuration. Without this input the factory setting is preserved.
 
 The **Build Ascent VRX Pro SD image** workflow downloads a pinned generic
 Caddx image from Igor, verifies its SHA-256, and checks the embedded ARM64
-binary against its own digest. Pin that file in the Igor admin catalog so nightly retention keeps it.
+binary against its own digest. It then installs the two ARM64 application binaries from checksum-pinned CI packages using `additionalFiles/ascent-vrx-pro/fetch-apps.sh`. Pin that file in the Igor admin catalog so nightly retention keeps it.
 A fresh image can be pinned by updating the Igor file ID and both digests in
 `images/ascent-vrx-pro`. Only pin generic images without credentials or a personal peer.
 
 The workflow runs for board changes on dev-release or by manual selection
-of caddx or x21. Igor hosts nightly downloads. ImageWriter testers find
-them under Developer Versions → More → Caddx Ascent. The Lite+ 472 entry
+of caddx or x21. Igor hosts nightly downloads. With FleetControl signed in or an Igor tester invitation, use Developer → Caddx Ascent. The Lite+ 472 entry
 uses the USB updater. The VRX Pro entry targets a microSD card.
+
+## Ground battery and OSD recording
+
+On the VRX Pro the board marker enables the ground battery widget by default.
+OpenHD reads the input supply on SARADC 5, averages ten readings and applies
+the board divider and offset. A voltage-only reading has a positive voltage
+in millivolts and current −1. QOpenHD shows pack voltage without inferring
+cell count, charge percentage or current. Verify the reading against the
+power supply before relying on it.
+
+On the first boot of a newly flashed card the storage service checks the
+boot device and original GPT, then uses the remaining capacity for a FAT32
+partition named VRXVIDEO. Existing fourth partitions are never formatted.
+A card must have at least 512 MiB beyond the image. Without valid recording
+storage the ground display can still start. Check `journalctl -u vrx-video`
+and `findmnt /Video` if recording is unavailable.
+
+With live video, open Recording and select **Record Ground video with OSD**.
+Select **Stop Ground recording** and wait for the saved filename before
+powering off. The Rockchip recorder combines the decoded video and Qt HUD
+in H.264 Matroska files up to 1280×720 at a target of 30 fps. It ends the
+clip near 3900 MiB or when less than 64 MiB remains.
+
+For the same app versions as CI, run `bash additionalFiles/ascent-vrx-pro/fetch-apps.sh /path/to/inputs`. For a local app refresh, provide the Bullseye ARM64 packages as `openhd.deb`
+and `qopenhd-native-rk3566.deb` in the input directory. Set `VRX_UPDATE_APPS=1`
+and install qemu-user-static on the builder. Without that flag the pinned
+app versions remain in place and may lack voltage telemetry.

@@ -38,6 +38,7 @@ done
 mount -t ext4 -o loop,offset=83886080,sizelimit=3221225472,nodev,nosuid "$img" "$root"
 test "$(cat "$root/etc/hostname")" = vrxpro
 system="$root/etc/systemd/system"
+bash "$v/install-video.sh" "$root" "$tmp"
 for name in vrx-board vrx-profile vrx-hdmi vrx-usb vrx-display; do
     shfile="$v/$name"
     if [[ $name != vrx-profile ]]; then sh -n "$shfile"; fi
@@ -56,6 +57,10 @@ fi
 LC_ALL=C readelf -h "$binary" | grep 'Machine:.*AArch64'
 grep -aq 'OHD_ARTOSYN_PROFILE' "$binary" || { echo "Need the CX485-aware OpenHD executable" >&2; exit 1; }
 install -m755 "$binary" "$root/usr/local/bin/openhd"
+if [[ ${VRX_UPDATE_APPS:-0} == 1 ]]; then
+    bash "$v/install-apps.sh" "$root" "$tmp" "$inputs"
+    binary="$tmp/apps/openhd/usr/local/bin/openhd"
+fi
 python3 "$v/make-profile.py" "$root/lib/firmware"
 for f in usr/local/bin/{openhd,QOpenHD,artosyn_daemon,openhd_sys_utils} usr/local/sbin/vrx-keys usr/local/lib/vrx/artosyn_drv.ko lib/firmware/bb_demo_cx485_2PA.img; do
     test -s "$root/$f" || { echo "Missing $f" >&2; exit 1; }
