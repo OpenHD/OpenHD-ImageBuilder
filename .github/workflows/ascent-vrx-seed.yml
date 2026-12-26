@@ -1,0 +1,40 @@
+name: Seed unpaired VRX Pro on Igor
+on:
+  push:
+    branches: [dev-release]
+    paths: ['.github/workflows/ascent-vrx-seed.yml']
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: OpenHD/Igor
+          ref: 5e3ea3e96e1363aad8df4212a1bd858577966638
+          path: igor
+          sparse-checkout: ci
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          path: builder
+          sparse-checkout: scripts
+          persist-credentials: false
+      - name: Fetch and verify the generic RC4 image
+        run: |
+          set -euo pipefail
+          digest=de384820700b5bc7050b8002bebbf817f0de771255cd59696575a06ba34b95c7
+          image=OpenHD-Ascent-VRX-Pro-5.10.198-ArtLink-caddx.img.xz
+          curl --proto '=https' --retry 2 -fsS -H 'X-Transfer: igor-bootstrap' -o "$image" "https://hostels-trackback-decorative-lenses.z1.trycloudflare.com/$digest"
+          echo "$digest  $image" | sha256sum -c -
+          xz -t "$image"
+      - name: Publish and verify the Igor download
+        env:
+          IGOR_URL: https://igor.openhdfpv.org
+          IGOR_TOKEN: ${{ secrets.IGOR_TOKEN }}
+        run: bash builder/scripts/publish-ascent.sh OpenHD-Ascent-VRX-Pro-5.10.198-ArtLink-caddx.img.xz

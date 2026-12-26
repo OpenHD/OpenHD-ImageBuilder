@@ -47,7 +47,13 @@ jobs:
         with:
           repository: OpenHD/Igor
           ref: 5e3ea3e96e1363aad8df4212a1bd858577966638
+          path: igor
           sparse-checkout: ci
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          path: builder
+          sparse-checkout: scripts
           persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
@@ -59,7 +65,4 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum -c Ascent_H_Sky_18_21_10.img.sha256
-          bash ci/igor-publish.sh --channel nightly --version "3.0.0-rc4.ascent-air.${GITHUB_RUN_NUMBER}" \
-            --category "Ascent Lite+ 472" --kind update --init-format none \
-            --name "OpenHD RC4 · Ascent Lite+ 472 USB" --description "Air unit only. Internal flash, H_Sky 18.21.10. Keep powered and cooled." \
-            Ascent_H_Sky_18_21_10.img
+          bash builder/scripts/publish-ascent.sh Ascent_H_Sky_18_21_10.img
