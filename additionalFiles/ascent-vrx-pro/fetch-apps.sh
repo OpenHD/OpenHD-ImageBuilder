@@ -11,5 +11,5 @@ fetch() {
     echo "$sha  $pkg.deb.tmp" | sha256sum -c -
     mv "$pkg.deb.tmp" "$pkg.deb"
 }
-fetch o/op/openhd 3.0-rc4-202612261116-b78b903e 846e77d2a3ef02215c2acda259f0e9d83e89e14725c2460eac2776f34c0ef83b
-fetch q/qo/qopenhd-native-rk3566 3.0-rc3-202612261209-675decb8 880369e2007287208420ee340c1a069a65f6cb5dd42f02613f66d6a763a17813
+fetch o/op/openhd 3.0-rc4-202612261711-3abed126 9b957fc38955226e19381af3dcb95b91aef356e475829c793d2361a2dc773afd
+fetch q/qo/qopenhd-native-rk3566 3.0-rc3-202612261703-81ede7f0 847a621a92910109d1c65c81cdc3901d0e20fc9539b446f3fb4b536b218a43b8

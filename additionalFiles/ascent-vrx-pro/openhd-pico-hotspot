@@ -1,0 +1,32 @@
+#!/bin/sh
+# OpenHD's native hostapd helper interface. No NetworkManager on the VRX.
+set -eu
+dev=vrxwifi0
+run=/run/openhd
+conf=$run/pico-hostapd.conf
+stop_ap() {
+    systemctl stop vrx-ssh@192.168.3.1.service vrx-dhcp.service vrx-ap.service || :
+    ip addr del 192.168.3.1/24 dev "$dev" 2>/dev/null || :
+    ip link set "$dev" down || :
+}
+case "$1" in
+    stop) stop_ap; exit 0 ;;
+    start) ;;
+    *) exit 2 ;;
+esac
+grep -qx "interface=$dev" "$conf"
+stop_ap
+trap 'stop_ap' EXIT
+ip link set "$dev" up
+ip addr replace 192.168.3.1/24 dev "$dev"
+systemctl start vrx-ap.service
+for i in $(seq 1 50); do
+    if hostapd_cli -p "$run/hostapd" -i "$dev" status 2>/dev/null | grep -qx state=ENABLED; then
+        systemctl start vrx-dhcp.service
+        systemctl start vrx-ssh@192.168.3.1.service
+        trap - EXIT
+        exit 0
+    fi
+    sleep 0.1
+done
+exit 1

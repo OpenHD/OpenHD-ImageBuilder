@@ -32,13 +32,19 @@ jobs:
           echo "$BASE_IMAGE_SHA256  $BASE_IMAGE" | sha256sum -c -
       - name: Fetch verified ARM64 applications for voltage and OSD recording
         run: bash additionalFiles/ascent-vrx-pro/fetch-apps.sh inputs
+      - name: Fetch stock Wi-Fi module and pinned ARM64 network utilities
+        run: |
+          python3 -m venv "$RUNNER_TEMP/ubi"
+          "$RUNNER_TEMP/ubi/bin/pip" install 'ubi-reader==0.8.16'
+          export PATH="$RUNNER_TEMP/ubi/bin:$PATH"
+          bash additionalFiles/ascent-vrx-pro/fetch-network.sh inputs
       - name: Build and verify SD image
         env:
           PROFILE: ${{ inputs.profile || 'caddx' }}
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends mtools gdisk e2fsprogs xz-utils qemu-user-static
-          sudo env VRX_UPDATE_APPS=1 VRX_IGOR_BASE=1 VRX_INPUTS="$PWD/inputs" VRX_ARTLINK="$PROFILE" ./build.sh ascent-vrx-pro
+          sudo env VRX_NETWORK=1 VRX_UPDATE_APPS=1 VRX_IGOR_BASE=1 VRX_INPUTS="$PWD/inputs" VRX_ARTLINK="$PROFILE" ./build.sh ascent-vrx-pro
           sudo chmod a+r deploy/*.img.xz deploy/*.sha256
           cd deploy
           sha256sum -c *.img.xz.sha256

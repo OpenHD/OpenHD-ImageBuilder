@@ -54,7 +54,7 @@ for i in $(seq 1 300); do
         trap - EXIT
         sleep 0.2
         lsusb -d 1d6b:8030
-        echo OHD_ARTOSYN_PROFILE=cx485 >/run/vrx-artosyn.env
+        printf 'OHD_ARTOSYN_PROFILE=cx485\nOHD_ASCENT_RADIO=%s\n' "$profile" >/run/vrx-artosyn.env
         echo "CX485 ready for OpenHD Artosyn USB"
         exit 0
     fi

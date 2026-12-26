@@ -1,0 +1,8 @@
+Ascent VRX Pro debugging access
+
+Wi-Fi hotspot password: openhdopenhd
+Wi-Fi: ssh openhd@192.168.3.1
+USB device mode: ssh openhd@169.254.77.1
+SSH and sudo password: openhd
+
+These shared debugging credentials allow administrator access.

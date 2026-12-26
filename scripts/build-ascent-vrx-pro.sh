@@ -31,6 +31,7 @@ sgdisk -v "$img"
 fat="$img@@16M"
 printf '%s\r\n' "$radio" >"$tmp/ARTLINK.TXT"
 printf '%s\r\n' "$usb" >"$tmp/USB-MODE.TXT"
+if [[ ${VRX_NETWORK:-0} == 1 ]]; then cp "$v/ACCESS.TXT" "$tmp/"; fi
 mcopy -o -i "$fat" "$tmp/"*.TXT ::/
 for opt in ARTLINK USB-MODE; do
     mtype -i "$fat" "::$opt.TXT" | cmp - "$tmp/$opt.TXT"
@@ -45,6 +46,11 @@ for name in vrx-board vrx-profile vrx-hdmi vrx-usb vrx-display; do
     install -m755 "$shfile" "$root/usr/local/sbin/"
 done
 install -m644 "$v/"*.service "$system/"
+if [[ ${VRX_NETWORK:-0} == 1 ]]; then
+    bash "$v/install-network.sh" "$root" "$tmp" "$inputs"
+else
+    rm -f "$system"/vrx-{wifi,ap,dhcp,hostkey,ssh@}.service
+fi
 install -Dm644 "$v/vrx-display.conf" "$system/qopenhd-rockchip-compositor.service.d/vrx-display.conf"
 install -Dm644 "$v/vrx-artosyn.conf" "$system/openhd.service.d/vrx-artosyn.conf"
 # SysUtils starts QOpenHD synchronously before publishing its control socket.
@@ -66,6 +72,11 @@ for f in usr/local/bin/{openhd,QOpenHD,artosyn_daemon,openhd_sys_utils} usr/loca
     test -s "$root/$f" || { echo "Missing $f" >&2; exit 1; }
 done
 units=(vrx-board vrx-profile vrx-keys vrx-hdmi vrx-usb openhd-sys-utils openhd qopenhd-rockchip-compositor qopenhd)
+if [[ ${VRX_NETWORK:-0} == 1 ]]; then
+    units+=(vrx-wifi)
+    grep -aq vrx-hotspot.interface "$binary"
+    grep -aq sent_link_bitrate_bps "$root/usr/local/share/qopenhd-rockchip/QOpenHD"
+fi
 systemctl --root="$root" enable "${units[@]}"
 for unit in "${units[@]}"; do systemctl --root="$root" is-enabled "$unit" >/dev/null; done
 cmp "$binary" "$root/usr/local/bin/openhd"

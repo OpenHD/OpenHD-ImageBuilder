@@ -1,0 +1,8 @@
+[Unit]
+Description=VRX SSH on %I
+Requires=vrx-hostkey.service
+After=vrx-hostkey.service
+[Service]
+ExecStart=/usr/sbin/dropbear -F -E -w -j -k -r /etc/dropbear/vrx_ed25519 -p %I:22 -P /run/dropbear-%I.pid
+Restart=on-failure
+RestartSec=3

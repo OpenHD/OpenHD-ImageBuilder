@@ -1,0 +1,24 @@
+#!/bin/sh
+set -eu
+rm -f /run/vrx-hotspot.interface
+[ -d /sys/class/gpio/gpio105 ] || echo 105 >/sys/class/gpio/export
+echo out >/sys/class/gpio/gpio105/direction
+echo 1 >/sys/class/gpio/gpio105/value
+[ -d /sys/module/RTL8189FU ] || insmod /usr/local/lib/vrx/RTL8189FU.ko
+for i in $(seq 1 60); do
+    for nic in /sys/class/net/*; do
+        usb="$(readlink -f "$nic/device")/.."
+        [ "$(cat "$usb/idVendor" 2>/dev/null)" = 0bda ] || continue
+        [ "$(cat "$usb/idProduct" 2>/dev/null)" = f179 ] || continue
+        name=${nic##*/}
+        if [ "$name" != vrxwifi0 ]; then
+            ip link set "$name" down
+            ip link set "$name" name vrxwifi0
+        fi
+        echo vrxwifi0 >/run/vrx-hotspot.interface
+        exit 0
+    done
+    sleep 0.1
+done
+echo 'RTL8188FU did not enumerate' >&2
+exit 1

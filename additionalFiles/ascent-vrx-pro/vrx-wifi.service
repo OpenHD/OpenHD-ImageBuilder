@@ -1,0 +1,10 @@
+[Unit]
+Description=Ascent onboard Realtek Wi-Fi
+Before=openhd.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/vrx-wifi
+TimeoutStartSec=10
+RemainAfterExit=yes
+[Install]
+WantedBy=multi-user.target

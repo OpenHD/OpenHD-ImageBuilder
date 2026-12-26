@@ -77,6 +77,7 @@ for nic in /sys/class/net/*; do
   dev=${nic##*/}
   ip link set "$dev" up
   ip address replace 169.254.77.1/16 dev "$dev" scope link
+  if [ -x /usr/sbin/dropbear ]; then systemctl start --no-block vrx-ssh@169.254.77.1.service; fi
   echo "USB Ethernet ready on $dev"
   exit 0
  fi

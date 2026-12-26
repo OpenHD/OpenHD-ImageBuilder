@@ -1,0 +1,7 @@
+[Unit]
+Description=VRX local Wi-Fi DHCP
+After=vrx-ap.service
+PartOf=vrx-ap.service
+[Service]
+ExecStart=/usr/sbin/dnsmasq --keep-in-foreground --conf-file=/dev/null --port=0 --interface=vrxwifi0 --bind-interfaces --except-interface=lo --dhcp-range=192.168.3.100,192.168.3.150,255.255.255.0,12h --dhcp-option=3 --dhcp-option=6 --dhcp-leasefile=/run/vrx-dhcp.leases --user=nobody --group=nogroup
+Restart=on-failure

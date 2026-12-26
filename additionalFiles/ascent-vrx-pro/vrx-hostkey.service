@@ -1,0 +1,7 @@
+[Unit]
+Description=Create per-device VRX SSH key
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/bin/sh -ec 'test -s /etc/dropbear/vrx_ed25519 || (rm -f /etc/dropbear/vrx_ed25519.tmp && dropbearkey -t ed25519 -f /etc/dropbear/vrx_ed25519.tmp && mv /etc/dropbear/vrx_ed25519.tmp /etc/dropbear/vrx_ed25519)'
+RemainAfterExit=yes

@@ -1,0 +1,6 @@
+[Unit]
+Description=VRX OpenHD access point
+[Service]
+ExecStart=/usr/sbin/hostapd /run/openhd/pico-hostapd.conf
+Restart=on-failure
+RestartSec=2
