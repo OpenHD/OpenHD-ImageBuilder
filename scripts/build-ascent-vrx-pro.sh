@@ -15,8 +15,6 @@ for tool in mcopy mtype readelf xz python3 sgdisk e2fsck systemctl mount sha256s
 base="$inputs/$BASE_IMAGE"
 binary="$inputs/openhd-artlink"
 echo "$BASE_IMAGE_SHA256  $base" | sha256sum -c -
-LC_ALL=C readelf -h "$binary" | grep 'Machine:.*AArch64'
-grep -aq 'OHD_ARTOSYN_PROFILE' "$binary" || { echo "Need the CX485-aware OpenHD executable" >&2; exit 1; }
 mkdir -p "$out"
 tmp=$(mktemp -d)
 root="$tmp/root"
@@ -50,6 +48,13 @@ install -Dm644 "$v/vrx-display.conf" "$system/qopenhd-rockchip-compositor.servic
 install -Dm644 "$v/vrx-artosyn.conf" "$system/openhd.service.d/vrx-artosyn.conf"
 # SysUtils starts QOpenHD synchronously before publishing its control socket.
 rm -f "$system/qopenhd.service.d/vrx.conf"
+if [[ ${VRX_IGOR_BASE:-0} == 1 ]]; then
+    binary="$tmp/openhd-artlink"
+    cp "$root/usr/local/bin/openhd" "$binary"
+    echo "$ART_BINARY_SHA256  $binary" | sha256sum -c -
+fi
+LC_ALL=C readelf -h "$binary" | grep 'Machine:.*AArch64'
+grep -aq 'OHD_ARTOSYN_PROFILE' "$binary" || { echo "Need the CX485-aware OpenHD executable" >&2; exit 1; }
 install -m755 "$binary" "$root/usr/local/bin/openhd"
 python3 "$v/make-profile.py" "$root/lib/firmware"
 for f in usr/local/bin/{openhd,QOpenHD,artosyn_daemon,openhd_sys_utils} usr/local/sbin/vrx-keys usr/local/lib/vrx/artosyn_drv.ko lib/firmware/bb_demo_cx485_2PA.img; do

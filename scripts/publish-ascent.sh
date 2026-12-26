@@ -13,17 +13,22 @@ case "${artifact##*/}" in
   OpenHD-Ascent-VRX-Pro-5.10.198-ArtLink-caddx.img.xz|OpenHD-Ascent-VRX-Pro-5.10.198-ArtLink-x21.img.xz)
     profile=${artifact%.img.xz}
     profile=${profile##*-}
-    family=vrx-$profile
-    board="Ascent VRX Pro"
+    family=sd-$profile
+    # Keep the immutable Igor base separate from the rolling SD image.
+    cp "$artifact" "OpenHD-Ascent-VRX-Pro-5.10.198-ArtLink-RC4-$profile.img.xz"
+    artifact="OpenHD-Ascent-VRX-Pro-5.10.198-ArtLink-RC4-$profile.img.xz"
+    board="Ascent VRX Pro SD"
     format=image
-    title="$board microSD ($profile)"
+    title="Ascent VRX Pro microSD ($profile)"
     summary="RK3568 receiver, Linux 5.10.198, OpenHD and QOpenHD. Generic $profile radio profile. Pair after boot."
     ;;
   *) exit 2 ;;
 esac
 expected=$(sha256sum <"$artifact" | cut -d' ' -f1)
+# Igor requires filenames to be unique across releases. A new build of
+# this same nightly replaces the previous file only after validation.
 # The pinned client leaves Igor's publish response in $answer.
-source igor/ci/igor-publish.sh --channel nightly --version "3.0.0-rc4.ascent-$family.${GITHUB_RUN_NUMBER}" \
+source igor/ci/igor-publish.sh --channel nightly --version "3.0.0-rc4.ascent-$family.1" \
   --category "$board" --kind "$format" --init-format none --name "OpenHD RC4 · $title" --description "$summary" "$artifact"
 file_id=$(jq -er --arg hash "$expected" --arg filename "${artifact##*/}" '
   select(.channel == "NIGHTLY" and .status == "PUBLISHED") | .files[] |

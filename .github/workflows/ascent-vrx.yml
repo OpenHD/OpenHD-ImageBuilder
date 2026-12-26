@@ -1,5 +1,8 @@
 name: Build Ascent VRX Pro SD image
 on:
+  push:
+    branches: [dev-release]
+    paths: ['additionalFiles/ascent-vrx-pro/**']
   workflow_dispatch:
     inputs:
       profile:
@@ -17,36 +20,63 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Fetch and verify board inputs
-        env:
-          BASE_URL: ${{ secrets.VRX_BASE_URL }}
-          APP_URL: ${{ secrets.VRX_ARTLINK_URL }}
-          APP_SHA: ${{ vars.VRX_ARTLINK_SHA256 }}
+      - name: Fetch pinned unpaired SD image from Igor
         run: |
           set -euo pipefail
+          export VRX_IGOR_BASE=1
           source images/ascent-vrx-pro
-          : "${BASE_URL:?Set VRX_BASE_URL}" "${APP_URL:?Set VRX_ARTLINK_URL}"
-          [[ "$APP_SHA" =~ ^[0-9a-f]{64}$ ]]
           mkdir inputs
           cd inputs
-          curl --proto '=https' -fsSL --retry 4 -o "$BASE_IMAGE" "$BASE_URL"
-          curl --proto '=https' -fsSL --retry 4 -o openhd-artlink "$APP_URL"
-          printf '%s  %s\n' "$BASE_IMAGE_SHA256" "$BASE_IMAGE" "$APP_SHA" openhd-artlink | sha256sum -c -
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 4 -o "$BASE_IMAGE" \
+            "https://igor.openhdfpv.org/download/file/$IGOR_FILE_ID/$BASE_IMAGE"
+          echo "$BASE_IMAGE_SHA256  $BASE_IMAGE" | sha256sum -c -
       - name: Build and verify SD image
         env:
-          PROFILE: ${{ inputs.profile }}
+          PROFILE: ${{ inputs.profile || 'caddx' }}
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends mtools gdisk e2fsprogs xz-utils
-          sudo env VRX_INPUTS="$PWD/inputs" VRX_ARTLINK="$PROFILE" ./build.sh ascent-vrx-pro
+          sudo env VRX_IGOR_BASE=1 VRX_INPUTS="$PWD/inputs" VRX_ARTLINK="$PROFILE" ./build.sh ascent-vrx-pro
           sudo chmod a+r deploy/*.img.xz deploy/*.sha256
           cd deploy
           sha256sum -c *.img.xz.sha256
       - uses: actions/upload-artifact@v7
         with:
-          name: ascent-vrx-pro-${{ inputs.profile }}
+          name: ascent-vrx-pro-${{ inputs.profile || 'caddx' }}
           path: |
             deploy/*.img.xz
             deploy/*.img.xz.sha256
+          retention-days: 1
           compression-level: 0
           if-no-files-found: error
+  publish:
+    if: github.ref == 'refs/heads/dev-release'
+    needs: image
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: OpenHD/Igor
+          ref: 5e3ea3e96e1363aad8df4212a1bd858577966638
+          path: igor
+          sparse-checkout: ci
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          path: builder
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: ascent-vrx-pro-${{ inputs.profile || 'caddx' }}
+      - name: Publish and verify the microSD image on Igor
+        env:
+          IGOR_URL: https://igor.openhdfpv.org
+          IGOR_TOKEN: ${{ secrets.IGOR_TOKEN }}
+        run: |
+          set -euo pipefail
+          sha256sum -c OpenHD-Ascent-VRX-Pro-*.img.xz.sha256
+          bash builder/scripts/publish-ascent.sh OpenHD-Ascent-VRX-Pro-*.img.xz

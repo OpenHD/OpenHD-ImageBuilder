@@ -6,3 +6,12 @@ BIT="64"
 ROOT_PART=2
 BOOT_PART=1
 QOPENHD_PACKAGE="qopenhd-native-rk3566"
+
+# The generic Igor release includes its own ARM64 executable. Keep the
+# original two-input local recipe for rebuilding with a newer executable.
+if [[ ${VRX_IGOR_BASE:-0} == 1 ]]; then
+    BASE_IMAGE=OpenHD-Ascent-VRX-Pro-5.10.198-ArtLink-caddx.img.xz
+    BASE_IMAGE_SHA256=de384820700b5bc7050b8002bebbf817f0de771255cd59696575a06ba34b95c7
+    IGOR_FILE_ID=4a854c55-b98a-4ac2-ba45-c5d1acdf1629
+    ART_BINARY_SHA256=a0ffb153091d76e7d13a820934839338b55c5cc1567def6030b4fa60c5db5300
+fi

@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [dev-release]
-    paths: ['.github/workflows/ascent-air-igor.yml']
+    paths: ['.github/workflows/ascent-air-igor.yml', 'scripts/publish-ascent.sh']
 permissions:
   contents: read
 jobs:
@@ -34,7 +34,7 @@ jobs:
           name: ascent-lite-plus-firmware
           path: ascent-output/
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 1
   publish:
     if: github.ref == 'refs/heads/dev-release'
     needs: build

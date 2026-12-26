@@ -43,8 +43,13 @@ Set `VRX_CADDX_PEER` to the eight hexadecimal digits of an already paired
 air unit's AP address to retain that peer on a new SD card. This changes only
 the Caddx configuration. Without this input the factory setting is preserved.
 
-The manual **Build Ascent VRX Pro SD image** workflow uses repository secrets
-`VRX_BASE_URL` and `VRX_ARTLINK_URL` for direct HTTPS links to the two inputs
-above. Set repository variable `VRX_ARTLINK_SHA256` to the ARM64 binary digest.
-Use a clean base without personal credentials. The workflow never includes a
-personal peer address. It uploads the compressed SD image and SHA-256 file.
+The **Build Ascent VRX Pro SD image** workflow downloads a pinned generic
+Caddx image from Igor, verifies its SHA-256, and checks the embedded ARM64
+binary against its own digest. Pin that file in the Igor admin catalog so nightly retention keeps it.
+A fresh image can be pinned by updating the Igor file ID and both digests in
+`images/ascent-vrx-pro`. Only pin generic images without credentials or a personal peer.
+
+The workflow runs for board changes on dev-release or by manual selection
+of caddx or x21. Igor hosts nightly downloads. ImageWriter testers find
+them under Developer Versions → More → Caddx Ascent. The Lite+ 472 entry
+uses the USB updater. The VRX Pro entry targets a microSD card.
