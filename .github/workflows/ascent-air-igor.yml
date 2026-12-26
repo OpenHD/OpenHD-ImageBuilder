@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: OpenHD/OpenHD
-          ref: 5b6cf861d9afed18797162a29a4d5ca4f8d81735
+          ref: 5c7b518d164657863ffe790da81f29341d70300a
           persist-credentials: false
       - name: Install ARM EABI cross compiler and firmware test tools
         run: |
