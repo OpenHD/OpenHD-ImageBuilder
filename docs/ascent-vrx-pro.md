@@ -69,9 +69,13 @@ A card must have at least 512 MiB beyond the image. Without valid recording
 storage the ground display can still start. Check `journalctl -u vrx-video`
 and `findmnt /Video` if recording is unavailable.
 
-With live video, open Recording and select **Record Ground video with OSD**.
-Select **Stop Ground recording** and wait for the saved filename before
-powering off. The Rockchip recorder combines the decoded video and Qt HUD
+With live video, press **REC** on the receiver once to start recording with
+the OSD. Press it again to stop. Wait for the saved filename before powering
+off. The button controls the ground recorder only. The keypad sends the same
+event as an unmodified R key, so shortcuts pause while editing a text field.
+If you see “Waiting for video”, recording begins when the first frame arrives.
+You can also use **Recording → Record Ground video with OSD** and
+**Stop Ground recording**. The Rockchip recorder combines the decoded video and Qt HUD
 in H.264 Matroska files up to 1280×720 at a target of 30 fps. It ends the
 clip near 3900 MiB or when less than 64 MiB remains.
 
